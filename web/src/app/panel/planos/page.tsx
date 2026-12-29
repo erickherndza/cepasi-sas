@@ -105,6 +105,11 @@ function Vista({ sede, alGuardar }: { sede: SedeConPlanos; alGuardar: () => void
                   ))}
                 </div>
               </div>
+              <dl aria-label="Cajetín del plano" className="ml-auto grid w-full max-w-xl grid-cols-3 border-l border-t border-black text-xs">
+                {[['Cliente', sede.empresa], ['Sede', sede.nombre], ['Plano', plano.nombre]].map(([titulo, valor]) => (
+                  <div key={titulo} className="border-b border-r border-black px-2 py-1"><dt className="text-gray-600">{titulo}</dt><dd className="text-sm font-semibold uppercase">{valor}</dd></div>
+                ))}
+              </dl>
             </div>
           )}
           <ul aria-label="Leyenda del plano" className="mt-3 flex flex-wrap gap-4 text-sm text-gray-600">
