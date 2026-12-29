@@ -58,10 +58,16 @@ export function MarcoPanel({ children }: { children: React.ReactNode }) {
   const actual = usePathname()
   const [cifras, setCifras] = useState<{ alertas: number; reportes: number }>()
   // Si falla, el menú queda sin números; la pantalla ya informa el error.
+  const [cambios, setCambios] = useState(0)
+  useEffect(() => {
+    const contar = () => setCambios((n) => n + 1)
+    window.addEventListener('cepasi:cambio', contar)
+    return () => window.removeEventListener('cepasi:cambio', contar)
+  }, [])
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/panel/resumen`)
       .then((r) => (r.ok ? r.json() : undefined)).then(setCifras).catch(() => {})
-  }, [actual])
+  }, [actual, cambios])
   const avisos: Record<string, number | undefined> = { '/panel/alertas': cifras?.alertas, '/panel/reportes': cifras?.reportes }
   const menu: Menu = PANEL.map(([grupo, enlaces]) => [grupo, enlaces.map(([nombre, href]) => [nombre, href, avisos[href ?? '']])])
   return (

@@ -254,3 +254,17 @@ test('registrar desde el panel: inspección y uso, sin duplicar ni cruzar organi
   assert.equal((await sql(A, 'SELECT 1 FROM evento WHERE equipo_id = $1', [id])).length, 3)
   assert.deepEqual(await abiertas(A, id), ['uso'])
 })
+
+test('recargar desde el panel cierra la alerta de uso y mueve la fecha', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00041')
+  await registrar(A, id, 'instalacion', '2025-01-01T12:00Z')
+  await registrar(A, id, 'uso', '2025-02-01T12:00Z')
+  await sql(A, "SELECT revisar_vencimientos('2026-03-01')")
+  assert.deepEqual(await abiertas(A, id), ['uso', 'vencido'])
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: A.org }) })
+  const respuesta = await app.inject({ method: 'POST', url: `/panel/equipos/${id}/eventos`,
+    payload: { id: randomUUID(), tipo: 'recarga', ocurrido_en: '2026-03-02T12:00:00Z', usuario_id: A.usuario } })
+  assert.deepEqual(respuesta.json(), { estado: 'operativo' })
+  assert.deepEqual(await abiertas(A, id), [])
+  assert.equal((await equipo(A, id)).proximo, '2027-03-02')
+})

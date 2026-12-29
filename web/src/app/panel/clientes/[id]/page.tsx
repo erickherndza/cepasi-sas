@@ -1,7 +1,8 @@
 'use client'
 import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
+import { DetalleExtintor } from '../../../../componentes/detalle'
 import { Inventario } from '../../../../componentes/inventario'
 import { type Contacto, Organigrama } from '../../../../componentes/organigrama'
 import { type Alerta, type Equipo, type Evento, Boton, Espera, EVENTOS, fecha, hora, Tarjeta, useApi } from '../../../../componentes/panel'
@@ -65,6 +66,7 @@ function Ficha() {
   const ver = useSearchParams().get('ver') ?? 'resumen'
   const { datos: c, error, recargar } = useApi<Cliente>(`/panel/clientes/${encodeURIComponent(id)}`)
   const resumen = useApi<{ alertas_abiertas: Alerta[] }>('/panel/resumen')
+  const [abierto, setAbierto] = useState('')
   if (!c) return <Espera error={error} />
 
   const enlace = c.contactos.find((p) => p.enlace)
@@ -79,6 +81,7 @@ function Ficha() {
 
   return (
     <>
+      {abierto && <DetalleExtintor id={abierto} alCerrar={() => setAbierto('')} alCambiar={() => { recargar(); resumen.recargar() }} />}
       <p className="-mx-4 -mt-4 border-b border-gray-200 bg-white px-4 py-3 text-lg font-semibold md:-mx-6 md:-mt-6 md:px-6">
         <Link href="/panel/clientes" className="hover:underline">Clientes</Link> / {c.nombre}
       </p>
@@ -161,7 +164,7 @@ function Ficha() {
                 <ul className="space-y-2 text-sm">
                   {alertas.slice(0, 5).map((a) => (
                     <li key={a.id}><span aria-hidden className={a.urgente ? 'text-red-600' : 'text-amber-500'}>▲ </span>
-                      <Link href={`/panel/equipos/${a.equipo_id}`} className="font-bold underline">{a.numero}</Link>{' '}
+                      <button type="button" onClick={() => setAbierto(a.equipo_id!)} className="font-bold underline">{a.numero}</button>{' '}
                       ({{ uso: 'Utilizado', falla: 'Con falla', por_vencer: 'Próximo vencimiento', vencido: 'Vencido', reporte: 'Reporte' }[a.tipo]}
                       {a.vence && ` ${fecha(a.vence)}`} · {a.planta?.split(' · ')[1]})</li>
                   ))}

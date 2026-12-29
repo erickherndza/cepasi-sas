@@ -65,24 +65,33 @@ export function Boton({ href, children }: { href: string; children: React.ReactN
   return <Link href={href} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-100">{children}</Link>
 }
 
-export function ListaAlertas({ alertas }: { alertas: Alerta[] }) {
+export function ListaAlertas({ alertas, alAbrir }: { alertas: Alerta[]; alAbrir: (equipo: string) => void }) {
   if (!alertas.length) return <p className="text-gray-600">No hay alertas abiertas.</p>
   return (
     <ul className="space-y-3">
-      {alertas.map((a) => (
-        <li key={a.id} className="flex gap-3 rounded-lg border border-gray-200 p-4">
-          <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-lg text-white ${a.urgente ? 'bg-orange-500' : a.tipo === 'reporte' ? 'bg-gray-500' : 'bg-amber-500'}`}>
-            {a.tipo === 'reporte' ? '✉' : a.tipo === 'por_vencer' ? '◷' : '!'}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold">{ALERTAS[a.tipo]}: {a.numero ?? 'sin equipo identificado'}</p>
-            <p className="text-sm text-gray-600">
-              {[a.planta, a.vence && `Fecha límite: ${fecha(a.vence)}`, a.mensaje, hora(a.creada_en)].filter(Boolean).join(' • ')}
-            </p>
-            {a.equipo_id && <div className="mt-2"><Boton href={`/panel/equipos/${a.equipo_id}`}>Ver ficha e historial</Boton></div>}
-          </div>
-        </li>
-      ))}
+      {alertas.map((a) => {
+        const contenido = (
+          <>
+            <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-lg text-white ${a.urgente ? 'bg-red-600' : a.tipo === 'reporte' ? 'bg-gray-500' : 'bg-amber-500'}`}>
+              {a.tipo === 'reporte' ? '✉' : a.tipo === 'por_vencer' ? '◷' : '!'}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{ALERTAS[a.tipo]}: {a.numero ?? 'sin equipo identificado'}</span>
+              <span className="block text-sm text-gray-600">
+                {[a.planta, a.vence && `Fecha límite: ${fecha(a.vence)}`, a.mensaje, hora(a.creada_en)].filter(Boolean).join(' • ')}
+              </span>
+            </span>
+          </>
+        )
+        const marco = `flex w-full gap-3 rounded-lg border p-4 text-left ${a.urgente ? 'border-red-200 bg-red-50' : 'border-gray-200'}`
+        return (
+          <li key={a.id}>
+            {a.equipo_id
+              ? <button type="button" onClick={() => alAbrir(a.equipo_id!)} className={`${marco} hover:shadow`}>{contenido}<span aria-hidden className="self-center text-gray-500">›</span></button>
+              : <div className={marco}>{contenido}</div>}
+          </li>
+        )
+      })}
     </ul>
   )
 }

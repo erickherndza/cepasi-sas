@@ -1,6 +1,14 @@
 // Consultas del panel de oficina. Todas exigen sesión y corren dentro de su organización.
 import { conOrganizacion } from './bd.js'
 
+// Desde qué estados se puede anotar cada cosa en la oficina.
+const PERMITIDOS = {
+  inspeccion: ['operativo'],
+  uso: ['operativo', 'con_falla'],
+  recarga: ['operativo', 'utilizado', 'con_falla', 'en_servicio'],
+  mantenimiento: ['operativo', 'utilizado', 'con_falla', 'en_servicio'],
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const RESUMEN = `SELECT
@@ -99,12 +107,12 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     }
   })
 
-  // Desde la oficina solo se anota la inspección mensual y el uso. El id lo crea quien envía.
+  // Inspección, uso, recarga y mantenimiento. El id lo crea quien envía.
   app.post('/panel/equipos/:id/eventos', {
     onRequest: exigirSesion,
     schema: { body: { type: 'object', additionalProperties: false, required: ['id', 'tipo', 'ocurrido_en', 'usuario_id'],
       properties: {
-        id: { type: 'string', format: 'uuid' }, tipo: { enum: ['inspeccion', 'uso'] },
+        id: { type: 'string', format: 'uuid' }, tipo: { enum: Object.keys(PERMITIDOS) },
         ocurrido_en: { type: 'string', format: 'date-time' }, usuario_id: { type: 'string', format: 'uuid' },
         nota: { type: 'string', maxLength: 1000 },
         datos: { type: 'object', additionalProperties: false, properties: {
@@ -127,8 +135,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
       if (!actual) return rechazar(404, 'Equipo no encontrado')
       const repetido = await c.query('SELECT 1 FROM evento WHERE id = $1 AND equipo_id = $2', [e.id, equipo])
       if (!repetido.rowCount) {
-        const permitidos = e.tipo === 'uso' ? ['operativo', 'con_falla'] : ['operativo']
-        if (!permitidos.includes(actual.estado)) return rechazar(409, 'El estado del equipo no permite este registro')
+        if (!PERMITIDOS[e.tipo].includes(actual.estado)) return rechazar(409, 'El estado del equipo no permite este registro')
         const autor = await c.query('SELECT 1 FROM usuario WHERE id = $1 AND activo', [e.usuario_id])
         if (!autor.rowCount) return rechazar(400, 'Técnico no válido')
         await c.query(

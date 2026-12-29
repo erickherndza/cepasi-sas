@@ -68,6 +68,53 @@ function Inspeccion({ e, enviar }: { e: Detalle; enviar: Enviar }) {
   )
 }
 
+function Atencion({ e, enviar, urgente }: { e: Detalle; enviar: Enviar; urgente: boolean }) {
+  const hoy = dia(new Date())
+  const [tipo, setTipo] = useState(e.estado === 'utilizado' ? 'recarga' : 'mantenimiento')
+  const [cuando, setCuando] = useState(hoy)
+  const [tecnico, setTecnico] = useState('')
+  const [nota, setNota] = useState('')
+  const [confirmo, setConfirmo] = useState(false)
+  const [id, setId] = useState(() => crypto.randomUUID())
+  return (
+    <form className={`space-y-3 rounded-xl border border-l-4 p-4 ${urgente ? 'border-red-200 border-l-red-600 bg-red-50' : 'border-amber-200 border-l-amber-500 bg-amber-50'}`}
+      onSubmit={async (ev) => {
+        ev.preventDefault()
+        const ocurrido_en = cuando === hoy ? new Date().toISOString() : `${cuando}T12:00:00-04:00`
+        if (await enviar({ id, tipo, ocurrido_en, usuario_id: tecnico, nota })) { setConfirmo(false); setNota(''); setId(crypto.randomUUID()) }
+      }}>
+      <h3 className={`font-semibold ${urgente ? 'text-red-800' : 'text-amber-900'}`}>Recarga o mantenimiento</h3>
+      <div className="grid gap-3 sm:grid-cols-[auto_auto_1fr_2fr]">
+        <label className="text-sm">Trabajo
+          <select value={tipo} onChange={(ev) => setTipo(ev.target.value)} className={campo}>
+            <option value="mantenimiento">Mantenimiento</option><option value="recarga">Recarga</option>
+          </select>
+        </label>
+        <label className="text-sm">Fecha<input type="date" value={cuando} max={hoy} onChange={(ev) => setCuando(ev.target.value)} required className={campo} /></label>
+        <label className="text-sm">Técnico
+          <select value={tecnico} onChange={(ev) => setTecnico(ev.target.value)} required className={campo}>
+            <option value="">Elegir…</option>
+            {e.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">Observaciones<input value={nota} onChange={(ev) => setNota(ev.target.value)} maxLength={1000} className={campo} /></label>
+      </div>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmo} onChange={(ev) => setConfirmo(ev.target.checked)} required />
+        Confirmo que el trabajo se hizo. Queda en el historial y no se borra.</label>
+      <button className={`rounded-lg px-3 py-1.5 text-sm font-semibold text-white ${urgente ? 'bg-red-700 hover:bg-red-800' : 'bg-amber-700 hover:bg-amber-800'}`}>
+        {urgente ? '⚠ Registrar trabajo urgente' : 'Registrar trabajo'}</button>
+    </form>
+  )
+}
+
+/** Lo que hay que avisar arriba de la ficha; vacío si está en orden. */
+function alerta(e: Detalle): [string, string] | null {
+  if (e.estado === 'utilizado') return ['Utilizado', 'EQUIPO UTILIZADO. No está operativo: requiere recarga o reemplazo inmediato.']
+  if (e.estado === 'con_falla') return ['Con falla', 'EQUIPO CON FALLA. No está operativo: requiere revisión inmediata.']
+  if (e.vencido && e.estado !== 'de_baja') return ['Vencido', `EQUIPO VENCIDO. El mantenimiento debió hacerse el ${fecha(e.proximo)}.`]
+  return null
+}
+
 function Uso({ e, enviar }: { e: Detalle; enviar: Enviar }) {
   const [cuando, setCuando] = useState('')
   const [tecnico, setTecnico] = useState('')
@@ -132,10 +179,13 @@ export function DetalleExtintor({ id, alCerrar, alCambiar }: { id: string; alCer
     }
     setAviso([true, 'Registro guardado en el historial.'])
     recargar(); alCambiar()
+    window.dispatchEvent(new Event('cepasi:cambio'))
     return true
   }
 
   const [estado, color] = e ? situacion(e) : ['', '']
+  const urgente = e ? alerta(e) : null
+  const porVencer = estado === 'Por vencer' || estado === 'En servicio'
   const instalado = e && [...e.historial].reverse().find((v) => v.tipo === 'instalacion' && !v.anulado)
   return (
     <dialog ref={ventana} onClose={alCerrar} aria-label="Detalle del extintor"
@@ -143,13 +193,14 @@ export function DetalleExtintor({ id, alCerrar, alCambiar }: { id: string; alCer
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-5 py-3">
         <h2 className="text-lg font-bold">
           {e ? `Detalle de extintor: ${e.numero} (${[e.articulo, e.datos.marca].filter(Boolean).join(' · ')})` : 'Detalle de extintor'}{' '}
-          {e && <span className={`rounded-full px-3 py-1 text-sm ${color}`}>{estado}</span>}
+          {e && <span className={`rounded-full px-3 py-1 text-sm ${urgente ? 'bg-red-600 text-white' : color}`}>{urgente ? `⚠ Alerta: ${urgente[0]}` : estado}</span>}
         </h2>
         <button type="button" onClick={() => ventana.current?.close()} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100">✕ Cerrar</button>
       </div>
       {!e ? <div className="p-5"><Espera error={error} /></div> : (
         <div className="space-y-5 p-5">
           {aviso && <p role="status" className={`rounded-lg p-3 text-sm font-medium ${aviso[0] ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>{aviso[1]}</p>}
+          {urgente && <p className="rounded-xl border border-red-200 border-l-4 border-l-red-600 bg-red-50 p-4 font-semibold text-red-800">⚠ {urgente[1]}</p>}
           <section className="space-y-3">
             <h3 className="text-lg font-semibold">Información del equipo</h3>
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -162,10 +213,12 @@ export function DetalleExtintor({ id, alCerrar, alCambiar }: { id: string; alCer
               <Dato titulo="Fecha de instalación">{instalado ? fecha(dia(instalado.ocurrido_en)) : '—'}{' '}
                 {e.codigo && <Link href={`/e/${e.codigo}`} className="text-blue-700 underline">(ficha pública)</Link>}</Dato>
               <Dato titulo="Sede y ubicación">{[e.empresa, e.planta, e.ubicacion].filter(Boolean).join(' · ') || '—'}</Dato>
-              <Dato titulo="Última revisión | Próximo mantenimiento">{e.ultima_revision ? fecha(dia(e.ultima_revision)) : '—'} | {fecha(e.proximo)}</Dato>
+              <Dato titulo="Última revisión | Próximo mantenimiento">{e.ultima_revision ? fecha(dia(e.ultima_revision)) : '—'} |{' '}
+                <span className={e.vencido ? 'text-red-700' : ''}>{fecha(e.proximo)}{e.vencido && ' (vencido)'}</span></Dato>
             </dl>
           </section>
-          <Inspeccion e={e} enviar={enviar} />
+          {(urgente || porVencer) && <Atencion e={e} enviar={enviar} urgente={!!urgente} />}
+          {!urgente && estado !== 'En servicio' && <Inspeccion e={e} enviar={enviar} />}
           <section className="space-y-3">
             <h3 className="text-lg font-semibold">Registro de uso (descarga)</h3>
             <div className="rounded-xl border border-amber-300 border-l-4 border-l-red-600 bg-amber-50 p-4 text-sm">

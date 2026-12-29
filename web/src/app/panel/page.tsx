@@ -1,5 +1,7 @@
 'use client'
 import Link from 'next/link'
+import { useState } from 'react'
+import { DetalleExtintor } from '../../componentes/detalle'
 import { type Alerta, type Evento, Boton, Espera, EVENTOS, hora, ListaAlertas, Tarjeta, useApi } from '../../componentes/panel'
 
 type Resumen = {
@@ -19,10 +21,12 @@ function Cifra({ titulo, valor, detalle, href, destacada }: { titulo: string; va
 }
 
 export default function Panel() {
-  const { datos: d, error } = useApi<Resumen>('/panel/resumen')
+  const { datos: d, error, recargar } = useApi<Resumen>('/panel/resumen')
+  const [abierto, setAbierto] = useState('')
   if (!d) return <Espera error={error} />
   return (
     <>
+      {abierto && <DetalleExtintor id={abierto} alCerrar={() => setAbierto('')} alCambiar={recargar} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">🧯 Panel de Cepasi: control de extintores</h1>
@@ -37,7 +41,7 @@ export default function Panel() {
         <Cifra titulo="Técnicos activos" valor={`${d.tecnicos.length}`} detalle="Ver último envío abajo" href="/panel" />
       </div>
       <div className="grid items-start gap-5 xl:grid-cols-[2fr_1fr]">
-        <Tarjeta titulo="Alertas del sistema"><ListaAlertas alertas={d.alertas_abiertas.slice(0, 6)} /></Tarjeta>
+        <Tarjeta titulo="Alertas del sistema"><ListaAlertas alertas={d.alertas_abiertas.slice(0, 6)} alAbrir={setAbierto} /></Tarjeta>
         <div className="space-y-5">
           <Tarjeta titulo="Último envío por técnico">
             <ul className="space-y-2">
