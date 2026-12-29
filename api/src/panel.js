@@ -24,7 +24,8 @@ const ALERTAS = `SELECT a.id, a.tipo, a.urgente, a.vence::text, a.creada_en, q.i
 
 const EQUIPOS = `SELECT q.id, q.numero, a.nombre AS articulo, a.datos, q.estado, q.proximo_mantenimiento::text AS proximo,
     coalesce(q.proximo_mantenimiento < (now() AT TIME ZONE 'America/Santo_Domingo')::date, false) AS vencido,
-    p.nombre AS planta, e.nombre AS empresa, t.codigo
+    p.nombre AS planta, e.nombre AS empresa, t.codigo,
+    q.plano_id, q.pos_x::float, q.pos_y::float
   FROM equipo q
   JOIN articulo a ON a.id = q.articulo_id
   LEFT JOIN planta p ON p.id = q.planta_id
@@ -71,7 +72,15 @@ export function rutasPanel(app, { pool, sesion }) {
     const { id } = peticion.params
     const [cliente] = UUID.test(id) ? await filas(`${CLIENTES} WHERE e.id = $1 GROUP BY e.id`, [id]) : []
     if (!cliente) return respuesta.code(404).send({ error: 'Cliente no encontrado' })
-    return { ...cliente, lista: await filas(`${EQUIPOS} WHERE e.id = $1 ORDER BY p.nombre, q.numero LIMIT 2000`, [id]) }
+    const [perfil] = await filas('SELECT direccion, telefono, correo, logo_ruta FROM empresa WHERE id = $1', [id])
+    return {
+      ...cliente, ...perfil,
+      contactos: await filas(`SELECT id, superior_id, nombre, cargo, correo, telefono, enlace
+        FROM contacto WHERE empresa_id = $1 AND activo ORDER BY orden, nombre`, [id]),
+      planos: await filas(`SELECT l.id, l.nombre, l.ruta, p.nombre AS planta FROM plano l
+        JOIN planta p ON p.id = l.planta_id WHERE p.empresa_id = $1 ORDER BY p.nombre, l.nombre`, [id]),
+      lista: await filas(`${EQUIPOS} WHERE e.id = $1 ORDER BY p.nombre, q.numero LIMIT 2000`, [id]),
+    }
   })
 
   ruta('/panel/equipos', (filas) => filas(`${EQUIPOS} ORDER BY q.numero LIMIT 2000`))

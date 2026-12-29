@@ -191,3 +191,15 @@ test('los clientes se cuentan por organización y no se ven los de otra', { skip
   assert.equal((await app.inject(`/panel/clientes/${B.empresa}`)).json().lista.length, 1)
   assert.equal((await app.inject(`/panel/clientes/${A.empresa}`)).statusCode, 404)
 })
+
+test('organigrama: un solo enlace, jefe de la misma empresa y sin verlo otra organización', { skip: omitir }, async () => {
+  const otra = randomUUID()
+  await sql(A, "INSERT INTO empresa (id, organizacion_id, nombre) VALUES ($1,$2,'Otra')", [otra, A.org])
+  const crear = async (empresa, jefe, enlace) => (await sql(A, `INSERT INTO contacto
+    (organizacion_id, empresa_id, superior_id, nombre, cargo, enlace) VALUES ($1,$2,$3,'P','C',$4) RETURNING id`,
+    [A.org, empresa, jefe, enlace]))[0].id
+  const jefe = await crear(A.empresa, null, true)
+  await assert.rejects(crear(A.empresa, null, true), /un_enlace/)
+  await assert.rejects(crear(otra, jefe, false), /foreign key/)
+  assert.deepEqual(await sql(B, 'SELECT id FROM contacto'), [])
+})

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" font-family="Arial,sans-serif">
+<rect width="1600" height="1000" fill="#f1f5f9"/>
+<rect x="32.0" y="30.0" width="208.0" height="200.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="136.0" y="136.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Recepción</text>
+<rect x="240.0" y="30.0" width="320.0" height="200.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="400.0" y="136.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Oficinas</text>
+<rect x="560.0" y="30.0" width="272.0" height="200.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="696.0" y="136.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Comedor</text>
+<rect x="832.0" y="30.0" width="208.0" height="200.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="936.0" y="136.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Vestidores y baños</text>
+<rect x="1040.0" y="30.0" width="144.0" height="200.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="1112.0" y="136.0" text-anchor="middle" font-size="15" font-weight="bold" fill="#334155">Enfermería</text>
+<rect x="1184.0" y="30.0" width="176.0" height="200.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="1272.0" y="136.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Cuarto eléctrico</text>
+<rect x="1360.0" y="30.0" width="208.0" height="200.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="1464.0" y="136.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Mantenimiento</text>
+<rect x="32.0" y="280.0" width="288.0" height="300.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="176.0" y="436.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Materia prima</text>
+<rect x="320.0" y="280.0" width="256.0" height="300.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="448.0" y="436.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Corte</text>
+<rect x="576.0" y="280.0" width="288.0" height="300.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="720.0" y="436.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Mecanizado</text>
+<rect x="864.0" y="280.0" width="288.0" height="300.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="1008.0" y="436.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Soldadura</text>
+<rect x="1152.0" y="280.0" width="224.0" height="300.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="1264.0" y="436.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Pintura</text>
+<rect x="1376.0" y="280.0" width="192.0" height="300.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="1472.0" y="436.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Químicos</text>
+<rect x="32.0" y="630.0" width="544.0" height="340.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="304.0" y="806.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Ensamblaje</text>
+<rect x="576.0" y="630.0" width="240.0" height="340.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="696.0" y="806.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Control de calidad</text>
+<rect x="816.0" y="630.0" width="192.0" height="340.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="912.0" y="806.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Empaque</text>
+<rect x="1008.0" y="630.0" width="336.0" height="340.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="1176.0" y="806.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Producto terminado</text>
+<rect x="1344.0" y="630.0" width="224.0" height="340.0" fill="#fff" stroke="#475569" stroke-width="3"/>
+<text x="1456.0" y="806.0" text-anchor="middle" font-size="19" font-weight="bold" fill="#334155">Muelle de carga</text>
+<text x="800.0" y="261.0" text-anchor="middle" font-size="18" letter-spacing="6" fill="#94a3b8">PASILLO PRINCIPAL</text>
+<text x="800.0" y="611.0" text-anchor="middle" font-size="18" letter-spacing="6" fill="#94a3b8">PASILLO DE PRODUCCIÓN</text>
+<rect x="8" y="8" width="1584" height="984" fill="none" stroke="#1e293b" stroke-width="8"/></svg>

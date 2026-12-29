@@ -14,6 +14,7 @@ export type Evento = {
 export type Equipo = {
   id: string; numero: string; articulo: string; datos: { clases?: string[] }; estado: string | null; proximo: string | null
   vencido: boolean; planta: string | null; empresa: string | null; codigo: string | null
+  plano_id: string | null; pos_x: number | null; pos_y: number | null
 }
 
 export const ESTADOS: Record<string, string> = {

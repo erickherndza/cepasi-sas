@@ -66,6 +66,7 @@ services:
     ports: ["127.0.0.1:3000:3000"]
     volumes:
       - ./web/src:/app/web/src:ro
+      - ./web/public:/app/web/public:ro
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
