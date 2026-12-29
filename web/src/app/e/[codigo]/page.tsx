@@ -1,7 +1,9 @@
 'use client'
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Clases } from '../../../componentes/clases'
+import { CLASES, Clases } from '../../../componentes/clases'
+import { Marco, type Menu } from '../../../componentes/marco'
+import { ESTADOS, fecha, Tarjeta } from '../../../componentes/panel'
 
 type Ficha = {
   numero: string; categoria: string; articulo: string; datos: Record<string, string> & { clases?: string[] }
@@ -9,14 +11,80 @@ type Ficha = {
   ultimo_mantenimiento: string | null; proximo_mantenimiento: string | null
 }
 
-const ESTADOS: Record<string, string> = {
-  despachado: 'Despachado', operativo: 'Operativo', utilizado: 'Utilizado',
-  con_falla: 'Con falla', en_servicio: 'En servicio', de_baja: 'De baja',
-}
 const CAMPOS: Record<string, string> = {
-  agente: 'Agente', tamano: 'Capacidad', activacion: 'Activación', montaje: 'Montaje', uso: 'Categoría de uso',
+  agente: 'Agente', tamano: 'Capacidad', uso: 'Categoría de uso', montaje: 'Montaje', activacion: 'Activación',
 }
-const fecha = (f: string | null) => (f ? f.split('-').reverse().join('/') : 'Sin registro')
+
+// Solo secciones de este equipo: quien escanea no tiene sesión.
+const menu = (codigo: string): Menu => [
+  ['Este extintor', [['estado', `/e/${codigo}#estado`], ['clases-de-fuego', `/e/${codigo}#clases`],
+    ['datos-del-equipo', `/e/${codigo}#datos`], ['mantenimiento', `/e/${codigo}#mantenimiento`]]],
+  ['Ayuda', [['reportar-un-problema']]],
+]
+
+function diasHasta(f: string) {
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' })
+  return Math.round((Date.parse(f) - Date.parse(hoy)) / 86_400_000)
+}
+
+function Contenido({ f }: { f: Ficha }) {
+  const bien = f.estado === 'operativo' && !f.vencido
+  const dias = f.proximo_mantenimiento ? diasHasta(f.proximo_mantenimiento) : null
+  return (
+    <>
+      <div id="estado">
+        <p className="text-sm text-gray-600">{f.categoria} · {f.articulo}</p>
+        <h1 className="text-3xl font-bold">🧯 {f.numero}</h1>
+      </div>
+      <div className={`flex items-center gap-4 rounded-xl border border-b-4 p-5 ${bien ? 'border-green-600 bg-green-50 text-green-900' : 'border-orange-400 bg-orange-50 text-orange-900'}`}>
+        <span aria-hidden className={`grid size-12 shrink-0 place-items-center rounded-lg text-2xl text-white ${bien ? 'bg-green-600' : 'bg-orange-500'}`}>{bien ? '✓' : '!'}</span>
+        <div>
+          <p className="text-sm font-medium">Estado del equipo</p>
+          <p className="text-2xl font-bold">{ESTADOS[f.estado ?? ''] ?? 'Sin despachar'}{f.vencido && ' · Mantenimiento vencido'}</p>
+        </div>
+      </div>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div id="clases">
+          <Tarjeta titulo="Sirve para fuego clase">
+            <ul className="space-y-3">
+              {(f.datos.clases ?? []).map((c) => (
+                <li key={c} className="flex items-center gap-3">
+                  <Clases clases={[c]} />
+                  <span className="text-sm first-letter:uppercase">{CLASES[c]?.material}</span>
+                </li>
+              ))}
+            </ul>
+          </Tarjeta>
+        </div>
+        <div id="mantenimiento">
+          <Tarjeta titulo="Mantenimiento">
+            <dl className="grid grid-cols-2 gap-3">
+              <div className="rounded-lg bg-slate-50 p-3"><dt className="text-sm text-gray-600">Último</dt><dd className="text-lg font-bold">{fecha(f.ultimo_mantenimiento)}</dd></div>
+              <div className={`rounded-lg p-3 ${f.vencido ? 'bg-orange-50' : 'bg-slate-50'}`}><dt className="text-sm text-gray-600">Próximo</dt><dd className="text-lg font-bold">{fecha(f.proximo_mantenimiento)}</dd></div>
+            </dl>
+            {dias !== null && (
+              <p className={`mt-3 text-sm font-medium ${dias <= 30 ? 'text-orange-700' : 'text-gray-600'}`}>
+                {dias < 0 ? `Vencido hace ${-dias} días` : dias === 0 ? 'Vence hoy' : `Faltan ${dias} días`}
+              </p>
+            )}
+          </Tarjeta>
+        </div>
+      </div>
+      <div id="datos">
+        <Tarjeta titulo="Datos del equipo">
+          <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {Object.entries(CAMPOS).filter(([k]) => f.datos[k]).map(([k, t]) => (
+              <div key={k} className="rounded-lg border border-gray-200 p-3">
+                <dt className="text-sm text-gray-600">{t}</dt>
+                <dd className="font-semibold first-letter:uppercase">{f.datos[k]}</dd>
+              </div>
+            ))}
+          </dl>
+        </Tarjeta>
+      </div>
+    </>
+  )
+}
 
 export default function FichaPublica() {
   const { codigo } = useParams<{ codigo: string }>()
@@ -33,36 +101,12 @@ export default function FichaPublica() {
       .catch(() => setError('No se pudo consultar. Revise la señal e intente de nuevo.'))
   }, [codigo])
 
-  if (error) return <main className="mx-auto max-w-md p-6">{error}</main>
-  if (!ficha) return <main className="mx-auto max-w-md p-6">Consultando…</main>
-
-  const bien = ficha.estado === 'operativo' && !ficha.vencido
-  const filas = [
-    ...Object.entries(CAMPOS).filter(([k]) => ficha.datos[k]).map(([k, t]) => [t, ficha.datos[k]]),
-    ['Último mantenimiento', fecha(ficha.ultimo_mantenimiento)],
-    ['Próximo mantenimiento', fecha(ficha.proximo_mantenimiento)],
-  ]
-
   return (
-    <main className="mx-auto max-w-md p-6">
-      <p className="text-sm text-gray-600">{ficha.categoria} · {ficha.articulo}</p>
-      <h1 className="text-3xl font-semibold">{ficha.numero}</h1>
-      <p className={`mt-4 rounded-lg p-4 text-xl font-semibold ${bien ? 'bg-green-100 text-green-900' : 'bg-orange-100 text-orange-900'}`}>
-        {ESTADOS[ficha.estado ?? ''] ?? 'Sin despachar'}{ficha.vencido && ' · Mantenimiento vencido'}
-      </p>
-      {ficha.datos.clases && (
-        <div className="mt-4 flex items-center justify-between gap-4">
-          <span className="text-gray-600">Sirve para fuego clase</span><Clases clases={ficha.datos.clases} />
-        </div>
-      )}
-      <dl className="mt-4 divide-y divide-gray-200">
-        {filas.map(([t, v]) => (
-          <div key={t} className="flex justify-between gap-4 py-2">
-            <dt className="text-gray-600">{t}</dt><dd className="text-right font-medium">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-6 text-sm">En una emergencia llame al <a className="font-semibold underline" href="tel:911">9-1-1</a>.</p>
-    </main>
+    <Marco menu={menu(codigo)} etiqueta="Ficha del extintor" derecha="Ficha pública"
+      centro={<p className="truncate text-sm text-white/80">Control de extintores</p>}>
+      <div className="mx-auto max-w-4xl space-y-5">
+        {ficha ? <Contenido f={ficha} /> : <Tarjeta><p>{error || 'Consultando…'}</p></Tarjeta>}
+      </div>
+    </Marco>
   )
 }

@@ -1,5 +1,5 @@
 // Símbolos de clase de fuego (NFPA 10): la forma y el color identifican la clase.
-const CLASES: Record<string, { color: string; forma: string; material: string }> = {
+export const CLASES: Record<string, { color: string; forma: string; material: string }> = {
   A: { color: 'bg-green-700 text-white', forma: 'polygon(50% 0, 100% 100%, 0 100%)', material: 'sólidos combustibles' },
   B: { color: 'bg-red-600 text-white', forma: 'none', material: 'líquidos y gases inflamables' },
   C: { color: 'bg-blue-600 text-white', forma: 'circle(50%)', material: 'equipos eléctricos energizados' },
