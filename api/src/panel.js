@@ -13,15 +13,16 @@ const RESUMEN = `SELECT
   (SELECT count(*)::int FROM reporte WHERE estado = 'por_confirmar') AS reportes`
 
 const ALERTAS = `SELECT a.id, a.tipo, a.urgente, a.vence::text, a.creada_en, q.id AS equipo_id, q.numero,
-    p.nombre AS planta, r.mensaje
+    nullif(concat_ws(' · ', m.nombre, p.nombre), '') AS planta, r.mensaje
   FROM alerta a
   LEFT JOIN equipo q ON q.id = a.equipo_id
   LEFT JOIN planta p ON p.id = q.planta_id
+  LEFT JOIN empresa m ON m.id = p.empresa_id
   LEFT JOIN reporte r ON r.id = a.reporte_id
   WHERE a.cerrada_en IS NULL
   ORDER BY a.urgente DESC, a.creada_en DESC, q.numero LIMIT 200`
 
-const EQUIPOS = `SELECT q.id, q.numero, a.nombre AS articulo, q.estado, q.proximo_mantenimiento::text AS proximo,
+const EQUIPOS = `SELECT q.id, q.numero, a.nombre AS articulo, a.datos, q.estado, q.proximo_mantenimiento::text AS proximo,
     coalesce(q.proximo_mantenimiento < (now() AT TIME ZONE 'America/Santo_Domingo')::date, false) AS vencido,
     p.nombre AS planta, e.nombre AS empresa, t.codigo
   FROM equipo q
@@ -29,6 +30,14 @@ const EQUIPOS = `SELECT q.id, q.numero, a.nombre AS articulo, q.estado, q.proxim
   LEFT JOIN planta p ON p.id = q.planta_id
   LEFT JOIN empresa e ON e.id = p.empresa_id
   LEFT JOIN tarjeta_qr t ON t.equipo_id = q.id AND t.activa`
+
+const CLIENTES = `SELECT e.id, e.nombre, e.actividad,
+    count(DISTINCT p.id)::int AS plantas, count(DISTINCT q.id)::int AS equipos,
+    count(DISTINCT a.id)::int AS alertas
+  FROM empresa e
+  LEFT JOIN planta p ON p.empresa_id = e.id
+  LEFT JOIN equipo q ON q.planta_id = p.id
+  LEFT JOIN alerta a ON a.equipo_id = q.id AND a.cerrada_en IS NULL`
 
 const EVENTOS = `SELECT v.id, v.tipo, v.ocurrido_en, v.nota, q.id AS equipo_id, q.numero,
     u.nombre AS tecnico, p.nombre AS planta,
@@ -55,6 +64,15 @@ export function rutasPanel(app, { pool, sesion }) {
       LEFT JOIN evento v ON v.usuario_id = u.id
       WHERE u.rol = 'tecnico' AND u.activo GROUP BY u.id ORDER BY u.nombre`),
   }))
+
+  ruta('/panel/clientes', (filas) => filas(`${CLIENTES} GROUP BY e.id ORDER BY e.nombre LIMIT 500`))
+
+  ruta('/panel/clientes/:id', async (filas, peticion, respuesta) => {
+    const { id } = peticion.params
+    const [cliente] = UUID.test(id) ? await filas(`${CLIENTES} WHERE e.id = $1 GROUP BY e.id`, [id]) : []
+    if (!cliente) return respuesta.code(404).send({ error: 'Cliente no encontrado' })
+    return { ...cliente, lista: await filas(`${EQUIPOS} WHERE e.id = $1 ORDER BY p.nombre, q.numero LIMIT 2000`, [id]) }
+  })
 
   ruta('/panel/equipos', (filas) => filas(`${EQUIPOS} ORDER BY q.numero LIMIT 2000`))
 

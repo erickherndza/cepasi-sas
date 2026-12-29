@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation'
 const MENU: [string, [string, string?][]][] = [
   ['General', [['panel-general', '/panel'], ['alertas-y-vencidos', '/panel/alertas'], ['avisos-por-correo']]],
   ['Técnicos y PWA', [['estado-técnicos-campo'], ['descargas-de-viaje'], ['cola-de-envío']]],
-  ['Administración', [['inventario-extintores', '/panel/equipos'], ['planos-y-ubicaciones'], ['códigos-qr']]],
+  ['Administración', [['clientes', '/panel/clientes'], ['inventario-extintores', '/panel/equipos'], ['planos-y-ubicaciones'], ['códigos-qr']]],
   ['Reportes y eventos', [['reportes-por-confirmar', '/panel/reportes'], ['buzón-de-clientes']]],
   ['Fase 2', [['rutas-y-bitácoras'], ['ventas-y-catálogo']]],
 ]

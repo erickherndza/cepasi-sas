@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { Clases } from './clases'
 
 export type Alerta = {
   id: string; tipo: string; urgente: boolean; vence: string | null; creada_en: string
@@ -11,7 +12,7 @@ export type Evento = {
   equipo_id: string; numero: string; tecnico: string; planta: string | null
 }
 export type Equipo = {
-  id: string; numero: string; articulo: string; estado: string | null; proximo: string | null
+  id: string; numero: string; articulo: string; datos: { clases?: string[] }; estado: string | null; proximo: string | null
   vencido: boolean; planta: string | null; empresa: string | null; codigo: string | null
 }
 
@@ -80,5 +81,30 @@ export function ListaAlertas({ alertas }: { alertas: Alerta[] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+export function TablaEquipos({ equipos, conCliente = true }: { equipos: Equipo[]; conCliente?: boolean }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[44rem] text-left text-sm">
+        <thead className="text-gray-600">
+          <tr>{['Número', 'Tipo', 'Clases', conCliente ? 'Cliente y planta' : 'Planta', 'Estado', 'Próximo mantenimiento']
+            .map((t) => <th key={t} className="py-2 pr-3 font-medium">{t}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y divide-gray-100">
+          {equipos.map((e) => (
+            <tr key={e.id}>
+              <td className="py-2 pr-3"><Link href={`/panel/equipos/${e.id}`} className="font-semibold underline">{e.numero}</Link></td>
+              <td className="pr-3">{e.articulo}</td>
+              <td className="pr-3"><Clases clases={e.datos.clases} /></td>
+              <td className="pr-3">{e.planta ? (conCliente ? `${e.empresa} · ${e.planta}` : e.planta) : '—'}</td>
+              <td className="pr-3">{ESTADOS[e.estado ?? ''] ?? 'Sin despachar'}</td>
+              <td className={e.vencido ? 'font-semibold text-orange-700' : ''}>{fecha(e.proximo)}{e.vencido && ' · vencido'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }

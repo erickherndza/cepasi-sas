@@ -182,3 +182,12 @@ test('el panel solo entrega datos de la organización de la sesión', { skip: om
   assert.equal((await app.inject('/panel/resumen')).json().equipos, 1)
   assert.equal((await app.inject('/panel/reportes')).statusCode, 200)
 })
+
+test('los clientes se cuentan por organización y no se ven los de otra', { skip: omitir }, async () => {
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: B.org }) })
+  await registrar(B, B.equipo, 'despacho', '2026-01-01')
+  const clientes = (await app.inject('/panel/clientes')).json()
+  assert.deepEqual(clientes.map((c) => [c.id, c.plantas, c.equipos]), [[B.empresa, 1, 1]])
+  assert.equal((await app.inject(`/panel/clientes/${B.empresa}`)).json().lista.length, 1)
+  assert.equal((await app.inject(`/panel/clientes/${A.empresa}`)).statusCode, 404)
+})
