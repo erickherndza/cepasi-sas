@@ -7,6 +7,7 @@ import { armarAvisos, AVISABLES, REGLAS_INICIALES } from './avisos.js'
 // Desde qué estados se puede anotar cada cosa en la oficina.
 const PERMITIDOS = {
   inspeccion: ['operativo'],
+  falla: ['operativo'],
   uso: ['operativo', 'con_falla'],
   recarga: ['operativo', 'utilizado', 'con_falla', 'en_servicio'],
   mantenimiento: ['operativo', 'utilizado', 'con_falla', 'en_servicio'],
@@ -44,7 +45,7 @@ const RESUMEN = `SELECT
 
 const ABIERTAS = `
   SELECT a.id::text AS id, a.tipo, a.urgente, a.vence::text AS vence, a.creada_en, q.id AS equipo_id, q.numero,
-    nullif(concat_ws(' · ', m.nombre, p.nombre), '') AS planta, r.mensaje
+    nullif(concat_ws(' · ', m.nombre, p.nombre), '') AS planta, nullif(concat_ws(' · ', r.mensaje, r.contacto), '') AS mensaje
   FROM alerta a
   LEFT JOIN equipo q ON q.id = a.equipo_id
   LEFT JOIN planta p ON p.id = q.planta_id
@@ -168,6 +169,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     const rechazar = (codigo, error) => respuesta.code(codigo).send({ error })
     if (!UUID.test(equipo)) return rechazar(404, 'Equipo no encontrado')
     if (Date.parse(e.ocurrido_en) > Date.now() + 5 * 60_000) return rechazar(400, 'La fecha no puede ser futura')
+    if (e.tipo === 'falla' && !e.nota?.trim()) return rechazar(400, 'Describa la falla')
     if (e.datos?.desperfecto && !e.nota?.trim()) return rechazar(400, 'Indique el desperfecto')
 
     return conOrganizacion(pool, peticion.sesion.organizacionId, async (c) => {
@@ -222,6 +224,8 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
       historial: await filas(`${EVENTOS} WHERE v.equipo_id = $1 ORDER BY v.ocurrido_en DESC`, [id]),
       tecnicos: await filas('SELECT id, nombre FROM usuario WHERE activo ORDER BY nombre'),
       ...(await prestamoDe(filas, equipo)),
+      reportes: await filas(`SELECT id, origen, mensaje, contacto, estado, creado_en FROM reporte
+        WHERE equipo_id = $1 ORDER BY creado_en DESC LIMIT 200`, [id]),
     }
   })
 

@@ -58,6 +58,7 @@ export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alR
     const { rows } = /^[A-Z0-9]{8,16}$/.test(codigo)
       ? await pool.query('SELECT reportar_publico($1, $2, $3, $4) AS ok', [codigo, texto, contacto?.trim() || null, `qr-${id}`])
       : { rows: [] }
+    if (rows[0]?.ok === null) return respuesta.code(409).send({ error: 'Este equipo ya tiene varios reportes pendientes' })
     if (!rows[0]?.ok) return respuesta.code(404).send({ error: 'Código no encontrado' })
     return { ok: true }
   })

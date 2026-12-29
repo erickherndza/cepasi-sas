@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { type Equipo, type Evento, dia, Espera, EVENTOS, fecha, hora, situacion, useApi } from './panel'
 
 type Otro = { id: string; numero: string; articulo?: string }
-type Detalle = Equipo & { historial: Evento[]; tecnicos: { id: string; nombre: string }[]; dejado: Otro | null; sustituye: Otro | null; libres: Otro[] }
+type Reporte = { id: string; origen: string; mensaje: string; contacto: string | null; estado: string; creado_en: string }
+type Detalle = Equipo & { reportes: Reporte[]; historial: Evento[]; tecnicos: { id: string; nombre: string }[]; dejado: Otro | null; sustituye: Otro | null; libres: Otro[] }
 type Enviar = (cuerpo: object, accion?: 'eventos' | 'retiro' | 'devolucion') => Promise<boolean>
 
 const campo = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm'
@@ -179,6 +180,66 @@ function Reemplazo({ e, enviar }: { e: Detalle; enviar: Enviar }) {
   )
 }
 
+const RESUELTO: Record<string, string> = { por_confirmar: 'Por confirmar', confirmado: 'Confirmado', descartado: 'Descartado' }
+
+/** Todo lo que se reportó o pasó con este equipo. Nada se borra. */
+function Incidentes({ e, resolver }: { e: Detalle; resolver: (id: string, estado: 'confirmado' | 'descartado') => void }) {
+  const lista = [
+    ...e.reportes.map((r) => ({ id: r.id, cuando: r.creado_en, texto: r.mensaje, pendiente: r.estado === 'por_confirmar',
+      quien: `Reportado ${r.origen === 'qr' ? 'por QR' : 'por correo'}${r.contacto ? ` por ${r.contacto}` : ' sin nombre'}`, estado: RESUELTO[r.estado] })),
+    ...e.historial.filter((v) => v.tipo === 'uso' || v.tipo === 'falla').map((v) => ({ id: v.id, cuando: v.ocurrido_en, pendiente: false,
+      texto: [EVENTOS[v.tipo], v.datos.motivo, v.nota].filter(Boolean).join(': '), quien: `Registrado por ${v.tecnico}`, estado: v.anulado ? 'Anulado' : 'Registrado' })),
+  ].sort((a, b) => Date.parse(b.cuando) - Date.parse(a.cuando))
+  return (
+    <section className="space-y-3">
+      <h3 className="text-lg font-semibold">Incidentes ({lista.length})</h3>
+      {!lista.length && <p className="text-sm text-gray-600">Sin incidentes.</p>}
+      <ul className="space-y-2">
+        {lista.map((i) => (
+          <li key={i.id} className={`rounded-lg border p-3 text-sm ${i.pendiente ? 'border-amber-300 bg-amber-50' : 'border-gray-200'}`}>
+            <p className="break-words font-semibold">{i.texto}</p>
+            <p className="break-words text-gray-600">{hora(i.cuando)} · {i.quien} · {i.estado}</p>
+            {i.pendiente && (
+              <div className="mt-2 flex gap-2">
+                <button type="button" onClick={() => resolver(i.id, 'confirmado')} className="rounded-lg bg-[#6b2a70] px-3 py-1 font-medium text-white">Confirmar</button>
+                <button type="button" onClick={() => resolver(i.id, 'descartado')} className="rounded-lg border border-gray-300 bg-white px-3 py-1 font-medium hover:bg-gray-100">Descartar</button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Una avería encontrada sin que se haya usado el equipo. */
+function Falla({ e, enviar }: { e: Detalle; enviar: Enviar }) {
+  const [tecnico, setTecnico] = useState('')
+  const [nota, setNota] = useState('')
+  const [confirmo, setConfirmo] = useState(false)
+  const [id] = useState(() => crypto.randomUUID())
+  if (e.estado !== 'operativo') return null
+  return (
+    <details className="rounded-xl border border-gray-200 p-4">
+      <summary className="cursor-pointer text-lg font-semibold">Registrar avería o falla</summary>
+      <form className="mt-3 space-y-3" onSubmit={async (ev) => {
+        ev.preventDefault()
+        await enviar({ id, tipo: 'falla', ocurrido_en: new Date().toISOString(), usuario_id: tecnico, nota })
+      }}>
+        <label className="block text-sm">Qué falla tiene<textarea value={nota} onChange={(ev) => setNota(ev.target.value)} required maxLength={1000} rows={2} className={campo} /></label>
+        <label className="block text-sm">Registrado por
+          <select value={tecnico} onChange={(ev) => setTecnico(ev.target.value)} required className={campo}>
+            <option value="">Elegir…</option>
+            {e.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmo} onChange={(ev) => setConfirmo(ev.target.checked)} required />Confirmo la falla: el equipo pasa a NO OPERATIVO.</label>
+        <button className="rounded-lg bg-red-700 px-3 py-1.5 text-sm font-semibold text-white">Registrar falla</button>
+      </form>
+    </details>
+  )
+}
+
 /** Lo que hay que avisar arriba de la ficha; vacío si está en orden. */
 function alerta(e: Detalle): [string, string] | null {
   if (e.estado === 'utilizado') return ['Utilizado', 'EQUIPO UTILIZADO. No está operativo: requiere recarga o reemplazo inmediato.']
@@ -264,6 +325,15 @@ export function FichaExtintor({ id, alCambiar, alCerrar }: { id: string; alCambi
     return true
   }
 
+  async function resolver(reporte: string, estado: 'confirmado' | 'descartado') {
+    const r = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/panel/reportes/${reporte}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ estado }), signal: AbortSignal.timeout(15_000),
+    }).catch(() => null)
+    setAviso(r?.ok ? [true, `Incidente ${estado}. Si el equipo se usó o está averiado, regístrelo abajo.`] : [false, 'No se guardó.'])
+    recargar(); alCambiar?.()
+    window.dispatchEvent(new Event('cepasi:cambio'))
+  }
+
   const [estado, color] = e ? situacion(e) : ['', '']
   const urgente = e ? alerta(e) : null
   const porVencer = estado === 'Por vencer' || estado === 'En servicio'
@@ -298,6 +368,7 @@ export function FichaExtintor({ id, alCambiar, alCerrar }: { id: string; alCambi
                 <span className={`block text-xs font-normal ${e.vencido ? 'text-red-700' : 'text-gray-600'}`}>Mantenimiento anual: {fecha(e.proximo)}{e.vencido && ' (vencido)'}</span></Dato>
             </dl>
           </section>
+          <Incidentes e={e} resolver={resolver} />
           {(urgente || porVencer) && <Atencion e={e} enviar={enviar} urgente={!!urgente} />}
           <Inspeccion e={e} enviar={enviar} />
           {!urgente && !porVencer && e.estado === 'operativo' && (
@@ -306,6 +377,7 @@ export function FichaExtintor({ id, alCambiar, alCerrar }: { id: string; alCambi
               <div className="mt-3"><Atencion e={e} enviar={enviar} urgente={false} /></div>
             </details>
           )}
+          <Falla e={e} enviar={enviar} />
           <Reemplazo e={e} enviar={enviar} />
           <section className="space-y-3">
             <h3 className="text-lg font-semibold">Registro de evento de uso (descarga)</h3>

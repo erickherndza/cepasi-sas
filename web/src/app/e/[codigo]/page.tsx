@@ -107,6 +107,7 @@ function Reportar({ codigo }: { codigo: string }) {
       body: JSON.stringify({ id, tipo, mensaje, contacto }),
     }).catch(() => null)
     setEnviando(false)
+    if (r?.status === 409) return setAviso('NO se registró: este equipo ya tiene varios reportes pendientes. Llame a Cepasi.')
     if (!r?.ok) return setAviso(r?.status === 429 ? 'Demasiados envíos. Espere un minuto.' : 'No se envió. Revise la señal e intente de nuevo.')
     setAviso('Reporte enviado. Cepasi lo revisará.')
     setTipo(''); setMensaje(''); setContacto(''); setId(crypto.randomUUID())
