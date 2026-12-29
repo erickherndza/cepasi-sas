@@ -1,10 +1,9 @@
 'use client'
 import Link from 'next/link'
 import { useState } from 'react'
-import { readSheet } from 'read-excel-file/browser'
 import { Migas } from '../../../../componentes/migas'
 import { AMBAR, Espera, GRIS, hora, NARANJA, Tarjeta, useApi, VERDE } from '../../../../componentes/panel'
-import { leerCsv } from '../../../../lib/csv'
+import { adivinarColumnas, descargarCsv, leerArchivo } from '../../../../lib/archivo'
 
 // Campo, nombre que se muestra y otros títulos con que suele venir en un archivo.
 const CAMPOS: [string, string, string[]][] = [
@@ -86,15 +85,8 @@ function Manual() {
   )
 }
 
-const simple = (t: string) => t.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')
-
-function plantilla() {
-  const texto = '\ufeff' + [CAMPOS.map((c) => c[1]), ['Cliente de ejemplo', 'Comercial', '', 'Calle Ejemplo 1', '809-555-0100', 'info@ejemplo.com', 'Principal', 'Persona de ejemplo', 'Encargada', '809-555-0101', 'persona@ejemplo.com']]
-    .map((f) => f.map((v) => `"${v}"`).join(',')).join('\r\n')
-  const url = URL.createObjectURL(new Blob([texto], { type: 'text/csv;charset=utf-8' }))
-  Object.assign(document.createElement('a'), { href: url, download: 'plantilla-clientes.csv' }).click()
-  URL.revokeObjectURL(url)
-}
+const plantilla = () => descargarCsv('plantilla-clientes.csv', [CAMPOS.map((c) => c[1]),
+  ['Cliente de ejemplo', 'Comercial', '', 'Calle Ejemplo 1', '809-555-0100', 'info@ejemplo.com', 'Principal', 'Persona de ejemplo', 'Encargada', '809-555-0101', 'persona@ejemplo.com']])
 
 function Archivo() {
   const [tabla, setTabla] = useState<string[][]>()
@@ -109,27 +101,11 @@ function Archivo() {
     limpiar()
     if (!archivo) return
     try {
-      let filas: string[][]
-      if (/\.xlsx$/i.test(archivo.name)) {
-        filas = (await readSheet(archivo)).map((f) => f.map((v) => String(v ?? '')))
-      } else if (/\.(csv|txt)$/i.test(archivo.name)) {
-        const bytes = await archivo.arrayBuffer()
-        let texto: string
-        // Excel en Windows suele guardar el CSV sin UTF-8.
-        try { texto = new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch { texto = new TextDecoder('windows-1252').decode(bytes) }
-        filas = leerCsv(texto)
-      } else return setMensaje('Use un archivo .xlsx o .csv. Si es .xls, ábralo en Excel y guárdelo como .xlsx.')
-      if (filas.length < 2) return setMensaje('El archivo no tiene filas debajo de los títulos.')
-      if (filas.length > 501) return setMensaje('Máximo 500 filas por archivo.')
+      const filas = await leerArchivo(archivo)
       setTabla(filas)
-      const usadas = new Set<number>()
-      setColumnas(Object.fromEntries(CAMPOS.map(([clave, , alias]) => {
-        const i = filas[0].findIndex((t, n) => !usadas.has(n) && alias.includes(simple(t)))
-        if (i >= 0) usadas.add(i)
-        return [clave, i]
-      })))
-    } catch {
-      setMensaje('No se pudo leer el archivo.')
+      setColumnas(adivinarColumnas(filas[0], CAMPOS))
+    } catch (e) {
+      setMensaje((e as Error).message)
     }
   }
 

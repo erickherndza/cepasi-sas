@@ -444,3 +444,30 @@ test('alta de clientes: revisa sin escribir, no duplica ni pisa, y la llave de A
   await app.inject({ method: 'POST', url: '/panel/integracion', payload: { revocar: true } })
   assert.equal((await enviar(llave)).statusCode, 401)
 })
+
+test('alta de extintores: revisa sin escribir, instala con fechas, no repite números ni cruza organizaciones', { skip: omitir }, async () => {
+  const o = await crearOrganizacion()
+  await sql(o, "UPDATE empresa SET nombre = 'Cliente Uno' WHERE organizacion_id = $1", [o.org])
+  const [{ cliente, sede, tipo }] = await sql(o, `SELECT e.nombre AS cliente, p.nombre AS sede, a.nombre AS tipo
+    FROM planta p JOIN empresa e ON e.id = p.empresa_id, articulo a LIMIT 1`)
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: o.org }) })
+  const alta = async (equipos, simular, tecnico = o.usuario) =>
+    app.inject({ method: 'POST', url: '/panel/equipos/importar', payload: { equipos, tecnico, simular, auto_numero: true } })
+  const cuantos = async () => (await sql(o, 'SELECT count(*)::int AS n FROM equipo'))[0].n
+  const antes = await cuantos()
+  const base = { articulo: tipo.toUpperCase(), cliente, sede, instalado: '15/03/2024' }
+  const equipos = [{ ...base, numero: '50' }, { ...base }, { ...base, numero: 'EXT-00050' }, { ...base, instalado: '31/02/2026' },
+    { ...base, cliente: 'Nadie' }, { articulo: tipo }]
+  const estados = ['nuevo', 'nuevo', 'repetido', 'error', 'error', 'nuevo']
+  assert.deepEqual((await alta(equipos, true)).json().map((r) => r.estado), estados)
+  assert.equal(await cuantos(), antes)
+  const hechos = (await alta(equipos, false)).json()
+  assert.deepEqual(hechos.map((r) => r.estado), estados)
+  assert.equal(await cuantos(), antes + 3)
+  const [uno] = await sql(o, `SELECT q.estado, q.proximo_mantenimiento IS NOT NULL AS con_fecha,
+    (SELECT count(*)::int FROM tarjeta_qr t WHERE t.equipo_id = q.id) AS tarjetas,
+    EXISTS (SELECT 1 FROM alerta a WHERE a.equipo_id = q.id AND a.tipo = 'vencido') AS vencido FROM equipo q WHERE numero = 'EXT-00050'`)
+  assert.deepEqual(uno, { estado: 'operativo', con_fecha: true, tarjetas: 1, vencido: true })
+  assert.equal((await alta([{ ...base, numero: '50' }], false)).json()[0].estado, 'repetido')
+  assert.equal((await alta([base], false, A.usuario)).statusCode, 400)
+})

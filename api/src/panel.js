@@ -2,6 +2,7 @@
 import { randomInt } from 'node:crypto'
 import { conOrganizacion } from './bd.js'
 import { rutasClientes } from './clientes.js'
+import { rutasEquipos } from './equipos.js'
 import { prestamoDe, rutasReemplazo } from './reemplazo.js'
 import { armarAvisos, AVISABLES, REGLAS_INICIALES } from './avisos.js'
 
@@ -218,6 +219,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
 
   rutasReemplazo(app, { pool, exigirSesion })
   rutasClientes(app, { pool, exigirSesion })
+  rutasEquipos(app, { pool, exigirSesion })
 
   ruta('/panel/equipos/:id', async (filas, peticion, respuesta) => {
     const { id } = peticion.params

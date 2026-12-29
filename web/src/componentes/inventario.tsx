@@ -90,7 +90,7 @@ export function Inventario({ equipos, conCliente = false, busqueda = '', alCambi
         <Filtro titulo="Estado" valor={estado} cambiar={filtrar(setEstado)} opciones={unicos((e) => situacion(e)[0])} />
         <button type="button" className={boton} disabled={!elegidos.length} onClick={() => exportar(elegidos)}>⤓ Exportar CSV</button>
         <Link className={boton} href={etiquetas(elegidos)}>▦ Imprimir QR</Link>
-        <button type="button" disabled title="Pronto" className="rounded-lg bg-indigo-700 px-3 py-1.5 text-sm font-medium text-white opacity-40">＋ Agregar extintor</button>
+        <Link href="/panel/equipos/nuevo" className="rounded-lg bg-indigo-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-800">＋ Agregar extintor</Link>
       </div>
 
       <div className="overflow-x-auto">
