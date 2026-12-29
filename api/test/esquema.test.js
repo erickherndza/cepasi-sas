@@ -1,0 +1,173 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID, randomBytes } from 'node:crypto'
+import { crearPool, conOrganizacion } from '../src/bd.js'
+
+const url = process.env.DATABASE_URL
+const omitir = url ? false : 'sin base de datos'
+let pool, A, B
+
+/** Crea una organización nueva con un equipo y su tarjeta. */
+async function crearOrganizacion() {
+  const o = { org: randomUUID(), usuario: randomUUID(), empresa: randomUUID(), planta: randomUUID(),
+    categoria: randomUUID(), articulo: randomUUID(), codigo: randomBytes(6).toString('hex').toUpperCase() }
+  const duenio = crearPool(process.env.MIGRACION_DATABASE_URL)
+  await conOrganizacion(duenio, o.org, (c) => c.query('INSERT INTO organizacion (id, nombre) VALUES ($1, $2)', [o.org, 'Prueba']))
+  await duenio.end()
+  await conOrganizacion(pool, o.org, async (c) => {
+    await c.query("INSERT INTO usuario (id, organizacion_id, ficha, nombre, rol) VALUES ($1,$2,'T1','Prueba','tecnico')", [o.usuario, o.org])
+    await c.query("INSERT INTO empresa (id, organizacion_id, nombre, correo) VALUES ($1,$2,'Ficticia','nadie@ejemplo.com')", [o.empresa, o.org])
+    await c.query("INSERT INTO planta (id, organizacion_id, empresa_id, nombre) VALUES ($1,$2,$3,'P')", [o.planta, o.org, o.empresa])
+    await c.query("INSERT INTO categoria (id, organizacion_id, nombre) VALUES ($1,$2,'Extintor')", [o.categoria, o.org])
+    await c.query("INSERT INTO articulo (id, organizacion_id, categoria_id, nombre, meses_mantenimiento) VALUES ($1,$2,$3,'PQS',12)", [o.articulo, o.org, o.categoria])
+  })
+  o.equipo = await crearEquipo(o, 'EXT-00001')
+  await sql(o, 'INSERT INTO tarjeta_qr (organizacion_id, equipo_id, codigo) VALUES ($1,$2,$3)', [o.org, o.equipo, o.codigo])
+  return o
+}
+
+const sql = (o, texto, valores) => conOrganizacion(pool, o.org, async (c) => (await c.query(texto, valores)).rows)
+
+async function crearEquipo(o, numero) {
+  const id = randomUUID()
+  await sql(o, 'INSERT INTO equipo (id, organizacion_id, articulo_id, numero) VALUES ($1,$2,$3,$4)', [id, o.org, o.articulo, numero])
+  return id
+}
+
+async function registrar(o, equipo, tipo, cuando, extra = {}) {
+  const id = extra.id ?? randomUUID()
+  await sql(o, `INSERT INTO evento (id, organizacion_id, equipo_id, tipo, ocurrido_en, usuario_id, planta_id, anula_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
+    [id, o.org, equipo, tipo, cuando, o.usuario, o.planta, extra.anula ?? null])
+  return id
+}
+
+const equipo = async (o, id) => (await sql(o, `SELECT estado, ultimo_mantenimiento::text AS ultimo,
+  proximo_mantenimiento::text AS proximo FROM equipo WHERE id = $1`, [id]))[0]
+const abiertas = async (o, id) => (await sql(o,
+  'SELECT tipo FROM alerta WHERE equipo_id = $1 AND cerrada_en IS NULL ORDER BY tipo', [id])).map((r) => r.tipo)
+
+before(async () => {
+  if (omitir) return
+  pool = crearPool(url)
+  A = await crearOrganizacion()
+  B = await crearOrganizacion()
+})
+after(() => pool?.end())
+
+test('cada organización ve solo lo suyo', { skip: omitir }, async () => {
+  assert.deepEqual((await sql(A, 'SELECT organizacion_id FROM equipo WHERE organizacion_id = $1', [B.org])), [])
+  assert.equal((await sql(A, 'SELECT id FROM equipo')).length >= 1, true)
+  assert.equal((await pool.query('SELECT 1 FROM equipo')).rowCount, 0)
+})
+
+test('no se puede apuntar a datos de otra organización', { skip: omitir }, async () => {
+  await assert.rejects(registrar(A, B.equipo, 'uso', '2026-01-01'), /foreign key/)
+  await assert.rejects(sql(A, "INSERT INTO empresa (organizacion_id, nombre) VALUES ($1,'x')", [B.org]), /row-level security/)
+})
+
+test('instalar fija estado, fechas y planta; inspeccionar no mueve la fecha', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00010')
+  await registrar(A, id, 'instalacion', '2026-03-10T12:00:00-04:00')
+  await registrar(A, id, 'inspeccion', '2026-06-10T12:00:00-04:00')
+  assert.deepEqual(await equipo(A, id), { estado: 'operativo', ultimo: '2026-03-10', proximo: '2027-03-10' })
+})
+
+test('la fecha es la de República Dominicana, no la UTC', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00011')
+  await registrar(A, id, 'instalacion', '2026-03-11T01:00:00Z')
+  assert.equal((await equipo(A, id)).ultimo, '2026-03-10')
+})
+
+test('un registro atrasado cae en su lugar', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00012')
+  await registrar(A, id, 'instalacion', '2026-01-01T12:00Z')
+  await registrar(A, id, 'recarga', '2026-05-02T12:00Z')
+  await registrar(A, id, 'uso', '2026-05-01T12:00Z') // llega después, ocurrió antes
+  assert.equal((await equipo(A, id)).estado, 'operativo')
+  assert.deepEqual(await abiertas(A, id), [])
+})
+
+test('un envío repetido no duplica', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00013')
+  const evento = randomUUID()
+  await registrar(A, id, 'uso', '2026-02-01', { id: evento })
+  await registrar(A, id, 'uso', '2026-02-01', { id: evento })
+  assert.equal((await sql(A, 'SELECT 1 FROM evento WHERE equipo_id = $1', [id])).length, 1)
+  assert.deepEqual(await abiertas(A, id), ['uso'])
+})
+
+test('uso y falla alertan; recargar en el taller no lo devuelve a operativo', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00014')
+  await registrar(A, id, 'falla', '2026-02-01')
+  assert.deepEqual(await abiertas(A, id), ['falla'])
+  await registrar(A, id, 'retiro', '2026-02-02')
+  await registrar(A, id, 'recarga', '2026-02-03')
+  assert.equal((await equipo(A, id)).estado, 'en_servicio')
+  assert.deepEqual(await abiertas(A, id), [])
+  await registrar(A, id, 'instalacion', '2026-02-04')
+  assert.equal((await equipo(A, id)).estado, 'operativo')
+})
+
+test('un error se corrige anulando, y de baja es definitivo', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00015')
+  await registrar(A, id, 'instalacion', '2026-01-01')
+  const error = await registrar(A, id, 'uso', '2026-02-01')
+  await registrar(A, id, 'anulacion', '2026-02-02', { anula: error })
+  assert.equal((await equipo(A, id)).estado, 'operativo')
+  assert.deepEqual(await abiertas(A, id), [])
+  await registrar(A, id, 'baja', '2026-03-01')
+  await registrar(A, id, 'recarga', '2026-04-01')
+  assert.equal((await equipo(A, id)).estado, 'de_baja')
+})
+
+test('dos envíos a la vez del mismo equipo dan el estado correcto', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00016')
+  await Promise.all(Array.from({ length: 8 }, (_, i) =>
+    registrar(A, id, i === 7 ? 'uso' : 'inspeccion', `2026-02-0${i + 1}`)))
+  assert.equal((await equipo(A, id)).estado, 'utilizado')
+})
+
+test('vencimientos: por vencer a 30 días, luego vencido, sin duplicar', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00017')
+  await registrar(A, id, 'instalacion', '2026-01-15T12:00Z')
+  const revisar = (f) => sql(A, 'SELECT revisar_vencimientos($1)', [f])
+  await revisar('2026-12-15')
+  assert.deepEqual(await abiertas(A, id), [])
+  await revisar('2026-12-16')
+  await revisar('2026-12-16')
+  assert.deepEqual(await abiertas(A, id), ['por_vencer'])
+  await revisar('2027-01-16')
+  assert.deepEqual(await abiertas(A, id), ['vencido'])
+  await registrar(A, id, 'mantenimiento', '2027-01-17')
+  assert.deepEqual(await abiertas(A, id), [])
+})
+
+test('un reporte alerta sin cambiar el estado y el correo no se procesa dos veces', { skip: omitir }, async () => {
+  const antes = await equipo(B, B.equipo)
+  const insertar = () => sql(B, `INSERT INTO reporte (organizacion_id, equipo_id, origen, mensaje, mensaje_id)
+    VALUES ($1,$2,'correo','sin presión','m-1') ON CONFLICT (organizacion_id, mensaje_id) DO NOTHING`, [B.org, B.equipo])
+  await insertar()
+  await insertar()
+  assert.deepEqual(await abiertas(B, B.equipo), ['reporte'])
+  assert.deepEqual(await equipo(B, B.equipo), antes)
+})
+
+test('la ficha pública responde sin sesión, sin datos del cliente y solo con tarjeta activa', { skip: omitir }, async () => {
+  const leer = async () => (await pool.query('SELECT * FROM ficha_publica($1)', [A.codigo])).rows
+  const [ficha] = await leer()
+  assert.deepEqual(Object.keys(ficha).sort(), ['articulo', 'categoria', 'datos', 'estado', 'numero',
+    'proximo_mantenimiento', 'ultimo_mantenimiento', 'vencido'])
+  assert.equal(ficha.numero, 'EXT-00001')
+  await sql(A, 'UPDATE tarjeta_qr SET activa = false WHERE codigo = $1', [A.codigo])
+  assert.deepEqual(await leer(), [])
+})
+
+test('la API no puede tocar el historial ni los campos calculados', { skip: omitir }, async () => {
+  for (const texto of ['UPDATE evento SET nota = $1', 'UPDATE equipo SET estado = $1']) {
+    await assert.rejects(sql(A, texto, ['x']), /permission denied/)
+  }
+  await assert.rejects(sql(A, 'DELETE FROM evento', []), /permission denied/)
+  await assert.rejects(sql(A, 'CREATE TABLE public.intrusa (x int)', []), /permission denied/)
+  await assert.rejects(sql(A, 'SELECT recalcular_equipo($1)', [A.equipo]), /permission denied/)
+})

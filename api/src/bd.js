@@ -27,8 +27,12 @@ export function crearPool(url = process.env.DATABASE_URL, ca = process.env.DATAB
 /** La API no arranca con un rol que se salte el aislamiento. */
 export async function exigirRolSinPrivilegios(pool) {
   const { rows } = await pool.query(
-    'SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user')
-  if (rows[0].rolsuper || rows[0].rolbypassrls) {
+    `SELECT rolsuper OR rolbypassrls OR EXISTS (
+       SELECT 1 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
+         AND c.relkind IN ('r','p') AND pg_has_role(current_user, c.relowner, 'USAGE')
+     ) AS privilegiado
+     FROM pg_roles WHERE rolname = current_user`)
+  if (rows[0].privilegiado) {
     throw new Error('La API debe conectarse con cepasi_app, no con un rol privilegiado')
   }
 }

@@ -3,9 +3,10 @@ import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import limite from '@fastify/rate-limit'
 
-export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300 }) {
+export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alRegistrarRuta }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 })
 
+  if (alRegistrarRuta) app.addHook('onRoute', alRegistrarRuta)
   await app.register(helmet)
   await app.register(cors, { origin: origenes })
   // El límite se registra ANTES de declarar rutas; si no, no se aplica.
@@ -26,6 +27,20 @@ export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300 }) {
       return { ok: false }
     }
   })
+
+  // Lo que se ve al escanear sin sesión. Límite más estricto contra quien pruebe códigos.
+  app.get('/ficha/:codigo', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (peticion, respuesta) => {
+      const codigo = peticion.params.codigo.toUpperCase()
+      const { rows } = /^[A-Z0-9]{8,16}$/.test(codigo)
+        ? await pool.query(
+          `SELECT numero, categoria, articulo, datos, estado, vencido,
+             ultimo_mantenimiento::text, proximo_mantenimiento::text
+           FROM ficha_publica($1)`, [codigo])
+        : { rows: [] }
+      if (!rows.length) return respuesta.code(404).send({ error: 'Código no encontrado' })
+      return rows[0]
+    })
 
   return app
 }

@@ -6,6 +6,8 @@
   "scripts": {
     "bd": "docker compose up -d --wait bd",
     "arriba": "docker compose up -d --build --wait",
+    "pruebas": "docker compose run --rm --build pruebas",
+    "demo": "docker compose exec -T bd psql -q -v ON_ERROR_STOP=1 -U cepasi_dueno -d cepasi < docker/demo.sql",
     "abajo": "docker compose down",
     "logs": "docker compose logs -f api web",
     "migrar": "npm run migrar -w api",

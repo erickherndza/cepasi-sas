@@ -12,6 +12,8 @@ docs/  Servicios por contratar
 
 ```
 npm run arriba    # base, migraciones, API y web
+npm run demo      # datos ficticios; ver http://localhost:3000/e/DEMO0001 (a 0003)
+npm run pruebas   # en una base aparte
 npm run logs
 npm run abajo     # detiene; los datos se conservan
 ```
@@ -34,5 +36,5 @@ npm run web
 
 ## Qué falta
 
-Las rutas de la API (acceso, ficha del QR, viaje y registros), el service worker y
-IndexedDB, las pantallas, la subida a Spaces y la recepción de correo.
+Acceso con ficha y PIN, descarga del viaje, recepción de registros, botón Reportar,
+service worker e IndexedDB, panel, subida a Spaces y correo.
