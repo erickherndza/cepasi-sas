@@ -10,8 +10,8 @@ const boton = 'rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm fo
 const celda = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`
 
 function exportar(lista: Equipo[]) {
-  const filas = [['Código', 'Tipo', 'Marca', 'Cliente', 'Sede', 'Ubicación', 'Última inspección', 'Próxima inspección', 'Próximo mantenimiento', 'Estado'],
-    ...lista.map((e) => [e.numero, e.articulo, e.datos.marca ?? '', e.empresa ?? '', e.planta ?? '', e.ubicacion ?? '',
+  const filas = [['Cliente', 'Sede', 'Código', 'Tipo', 'Marca', 'Ubicación', 'Última inspección', 'Próxima inspección', 'Próximo mantenimiento', 'Estado'],
+    ...lista.map((e) => [e.empresa ?? '', e.planta ?? '', e.numero, e.articulo, e.datos.marca ?? '', e.ubicacion ?? '',
       e.ultima_revision ? fecha(dia(e.ultima_revision)) : '', fecha(e.proxima_inspeccion), fecha(e.proximo), situacion(e)[0]])]
   const url = URL.createObjectURL(new Blob(['\ufeff' + filas.map((f) => f.map(celda).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
   Object.assign(document.createElement('a'), { href: url, download: 'inventario-extintores.csv' }).click()
@@ -36,6 +36,7 @@ function Filtro({ titulo, valor, cambiar, opciones }: { titulo: string; valor: s
 export function Inventario({ equipos, conCliente = false, busqueda = '', alCambiar }: { equipos: Equipo[]; conCliente?: boolean; busqueda?: string; alCambiar: () => void }) {
   const [abierto, setAbierto] = useState('')
   const [texto, setTexto] = useState(busqueda)
+  const [cliente, setCliente] = useState('')
   const [sede, setSede] = useState('')
   const [tipo, setTipo] = useState('')
   const [estado, setEstado] = useState('')
@@ -43,12 +44,16 @@ export function Inventario({ equipos, conCliente = false, busqueda = '', alCambi
   const [porPagina, setPorPagina] = useState(10)
   const [marcados, setMarcados] = useState(new Set<string>())
 
-  const nombreSede = (e: Equipo) => (e.planta ? (conCliente ? `${e.empresa} · ${e.planta}` : e.planta) : 'Sin sede')
+  const nombreCliente = (e: Equipo) => e.empresa ?? 'Sin cliente'
+  const nombreSede = (e: Equipo) => e.planta ?? 'Sin sede'
   const unicos = (por: (e: Equipo) => string) => [...new Set(equipos.map(por))].sort()
   const buscado = texto.trim().toLowerCase()
   const lista = equipos.filter((e) =>
-    (!sede || nombreSede(e) === sede) && (!tipo || e.articulo === tipo) && (!estado || situacion(e)[0] === estado) &&
+    (!cliente || nombreCliente(e) === cliente) && (!sede || nombreSede(e) === sede) && (!tipo || e.articulo === tipo) && (!estado || situacion(e)[0] === estado) &&
     [e.numero, e.articulo, e.datos.marca, e.empresa, e.planta, e.ubicacion].join(' ').toLowerCase().includes(buscado))
+    // Por cliente y sede; los que están en el almacén, al final.
+    .sort((a, b) => Number(!a.planta) - Number(!b.planta) || nombreCliente(a).localeCompare(nombreCliente(b), 'es') ||
+      nombreSede(a).localeCompare(nombreSede(b), 'es') || a.numero.localeCompare(b.numero))
   const paginas = Math.max(1, Math.ceil(lista.length / porPagina))
   const actual = Math.min(pagina, paginas)
   const visibles = lista.slice((actual - 1) * porPagina, actual * porPagina)
@@ -77,8 +82,10 @@ export function Inventario({ equipos, conCliente = false, busqueda = '', alCambi
 
       <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-4">
         <input value={texto} onChange={(e) => filtrar(setTexto)(e.target.value)} aria-label="Buscar en el inventario"
-          placeholder="Buscar por código, tipo, ubicación…" className="min-w-56 flex-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm" />
-        <Filtro titulo="Sede" valor={sede} cambiar={filtrar(setSede)} opciones={unicos(nombreSede)} />
+          placeholder="Buscar por cliente, sede, código, tipo…" className="min-w-56 flex-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm" />
+        {conCliente && <Filtro titulo="Cliente" valor={cliente} cambiar={filtrar((v) => { setCliente(v); setSede('') })} opciones={unicos(nombreCliente)} />}
+        <Filtro titulo="Sede" valor={sede} cambiar={filtrar(setSede)}
+          opciones={[...new Set(equipos.filter((e) => !cliente || nombreCliente(e) === cliente).map(nombreSede))].sort()} />
         <Filtro titulo="Tipo" valor={tipo} cambiar={filtrar(setTipo)} opciones={unicos((e) => e.articulo)} />
         <Filtro titulo="Estado" valor={estado} cambiar={filtrar(setEstado)} opciones={unicos((e) => situacion(e)[0])} />
         <button type="button" className={boton} disabled={!elegidos.length} onClick={() => exportar(elegidos)}>⤓ Exportar CSV</button>
@@ -87,14 +94,14 @@ export function Inventario({ equipos, conCliente = false, busqueda = '', alCambi
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[64rem] text-left text-sm">
+        <table className="w-full min-w-[72rem] text-left text-sm">
           <thead className="border-y border-gray-200">
             <tr>
               <th className="py-2 pr-3"><input type="checkbox" aria-label="Marcar esta página"
                 checked={visibles.length > 0 && visibles.every((e) => marcados.has(e.id))}
                 onChange={(ev) => marcar(visibles.map((e) => e.id), ev.target.checked)} /></th>
-              {['Código', 'Tipo', 'Marca', 'Sede', 'Ubicación específica', 'Próxima inspección', 'Próximo mantenimiento', 'Estado', 'Acciones']
-                .map((t) => <th key={t} className="py-2 pr-3 font-semibold">{t}</th>)}
+              {[...(conCliente ? ['Cliente'] : []), 'Sede', 'Código', 'Tipo', 'Marca', 'Ubicación específica', 'Próxima inspección', 'Próximo mantenimiento', 'Estado', 'Acciones']
+                .map((t) => <th key={t} className={`py-2 pr-3 font-semibold ${t === 'Acciones' ? 'sticky right-0 bg-white pl-2' : ''}`}>{t}</th>)}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
@@ -104,15 +111,16 @@ export function Inventario({ equipos, conCliente = false, busqueda = '', alCambi
                 <tr key={e.id} className="cursor-pointer hover:bg-slate-50"
                   onClick={(ev) => { if (!(ev.target as HTMLElement).closest('a,button,input')) setAbierto(e.id) }}>
                   <td className="py-2 pr-3"><input type="checkbox" aria-label={`Marcar ${e.numero}`} checked={marcados.has(e.id)} onChange={(ev) => marcar([e.id], ev.target.checked)} /></td>
+                  {conCliente && <td className="whitespace-nowrap pr-3 font-medium">{nombreCliente(e)}</td>}
+                  <td className="pr-3">{nombreSede(e)}</td>
                   <td className="whitespace-nowrap pr-3"><button type="button" onClick={() => setAbierto(e.id)} className="font-semibold text-indigo-700 underline">{e.numero}</button></td>
                   <td className="pr-3"><span className="flex items-center gap-2 whitespace-nowrap">{e.articulo}<Clases clases={e.datos.clases} /></span></td>
                   <td className="whitespace-nowrap pr-3">{e.datos.marca ?? '—'}</td>
-                  <td className="pr-3">{nombreSede(e)}</td>
                   <td className="pr-3">{e.ubicacion ?? '—'}</td>
                   <td className={`pr-3 ${e.inspeccion_pendiente ? 'font-semibold text-amber-700' : ''}`}>{fecha(e.proxima_inspeccion)}</td>
                   <td className="pr-3">{fecha(e.proximo)}</td>
                   <td className="pr-3"><span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${color}`}>{nombre}</span></td>
-                  <td className="whitespace-nowrap">
+                  <td className="sticky right-0 whitespace-nowrap bg-white pl-2">
                     <button type="button" onClick={() => setAbierto(e.id)} title="Ver detalle" aria-label={`Detalle de ${e.numero}`} className="px-1.5 text-base">👁</button>
                     {e.codigo && <Link href={etiquetas([e])} title="Etiqueta QR" aria-label={`QR de ${e.numero}`} className="px-1.5 text-base">▦</Link>}
                   </td>
