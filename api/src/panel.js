@@ -1,5 +1,6 @@
 // Consultas del panel de oficina. Todas exigen sesión y corren dentro de su organización.
 import { conOrganizacion } from './bd.js'
+import { armarAvisos, AVISABLES, REGLAS_INICIALES } from './avisos.js'
 
 // Desde qué estados se puede anotar cada cosa en la oficina.
 const PERMITIDOS = {
@@ -34,7 +35,7 @@ const RESUMEN = `SELECT
   (SELECT count(*)::int FROM alerta WHERE cerrada_en IS NULL AND urgente) AS urgentes,
   (SELECT count(*)::int FROM reporte WHERE estado = 'por_confirmar') AS reportes`
 
-const ALERTAS = `SELECT * FROM (
+const ABIERTAS = `
   SELECT a.id::text AS id, a.tipo, a.urgente, a.vence::text AS vence, a.creada_en, q.id AS equipo_id, q.numero,
     nullif(concat_ws(' · ', m.nombre, p.nombre), '') AS planta, r.mensaje
   FROM alerta a
@@ -49,8 +50,19 @@ const ALERTAS = `SELECT * FROM (
   FROM equipo q ${REVISION}
   LEFT JOIN planta p ON p.id = q.planta_id
   LEFT JOIN empresa m ON m.id = p.empresa_id
-  WHERE ${PENDIENTE}
-) t ORDER BY urgente DESC, creada_en DESC, numero LIMIT 500`
+  WHERE ${PENDIENTE}`
+
+const ALERTAS = `SELECT * FROM (${ABIERTAS}) t ORDER BY urgente DESC, creada_en DESC, numero LIMIT 500`
+
+// Las alertas abiertas con el cliente al que habría que avisar.
+const POR_AVISAR = `SELECT t.id, t.tipo, t.urgente, t.numero, t.mensaje, e.id AS empresa_id, e.nombre AS empresa,
+    p.nombre AS sede, c.correo AS enlace_correo
+  FROM (${ABIERTAS}) t
+  LEFT JOIN equipo q ON q.id = t.equipo_id
+  LEFT JOIN planta p ON p.id = q.planta_id
+  LEFT JOIN empresa e ON e.id = p.empresa_id
+  LEFT JOIN contacto c ON c.empresa_id = e.id AND c.enlace AND c.activo
+  ORDER BY t.urgente DESC, t.creada_en DESC, t.numero LIMIT 5000`
 
 const EQUIPOS = `SELECT q.id, q.numero, a.nombre AS articulo, a.datos, q.estado, q.proximo_mantenimiento::text AS proximo,
     coalesce(q.proximo_mantenimiento < (now() AT TIME ZONE 'America/Santo_Domingo')::date, false) AS vencido,
@@ -194,6 +206,28 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
       historial: await filas(`${EVENTOS} WHERE v.equipo_id = $1 ORDER BY v.ocurrido_en DESC`, [id]),
       tecnicos: await filas('SELECT id, nombre FROM usuario WHERE activo ORDER BY nombre'),
     }
+  })
+
+  ruta('/panel/avisos', async (filas) => {
+    const [reglas = REGLAS_INICIALES] = await filas('SELECT eventos, correos_cepasi, al_enlace FROM regla_aviso')
+    return { reglas, avisos: armarAvisos(await filas(POR_AVISAR), reglas) }
+  })
+
+  app.post('/panel/avisos/reglas', {
+    onRequest: exigirSesion,
+    schema: { body: { type: 'object', additionalProperties: false, required: ['eventos', 'correos_cepasi', 'al_enlace'],
+      properties: {
+        eventos: { type: 'array', uniqueItems: true, items: { enum: AVISABLES } },
+        correos_cepasi: { type: 'array', maxItems: 5, uniqueItems: true, items: { type: 'string', format: 'email', maxLength: 254 } },
+        al_enlace: { type: 'boolean' },
+      } } },
+  }, async (peticion) => {
+    const { eventos, correos_cepasi: correos, al_enlace: enlace } = peticion.body
+    await conOrganizacion(pool, peticion.sesion.organizacionId, (c) => c.query(
+      `INSERT INTO regla_aviso (organizacion_id, eventos, correos_cepasi, al_enlace) VALUES (org_actual(), $1, $2, $3)
+       ON CONFLICT (organizacion_id) DO UPDATE SET eventos = $1, correos_cepasi = $2, al_enlace = $3`,
+      [eventos, correos, enlace]))
+    return { ok: true }
   })
 
   ruta('/panel/reportes', (filas) => filas(`SELECT r.id, r.origen, r.mensaje, r.contacto, r.estado, r.creado_en,

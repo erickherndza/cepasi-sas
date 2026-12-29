@@ -2,7 +2,7 @@ import Link from 'next/link'
 
 // Las secciones que ya tienen pantalla.
 const SECCIONES: [string, string][] = [
-  ['Panel general', '/panel'], ['Alertas y vencidos', '/panel/alertas'], ['Clientes', '/panel/clientes'],
+  ['Panel general', '/panel'], ['Alertas y vencidos', '/panel/alertas'], ['Avisos por correo', '/panel/avisos'], ['Clientes', '/panel/clientes'],
   ['Inventario', '/panel/equipos'], ['Reportes por confirmar', '/panel/reportes'],
 ]
 
