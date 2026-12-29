@@ -1,4 +1,12 @@
 name: cepasi
+
+# Entorno local completo. Las claves de aquí solo valen en esta máquina.
+x-node: &node
+  build:
+    context: .
+    dockerfile: docker/Dockerfile.dev
+  image: cepasi-dev
+
 services:
   bd:
     image: postgres:16
@@ -13,5 +21,55 @@ services:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "cepasi"]
       interval: 2s
       retries: 30
+
+  # Corre una vez y termina. Es el único que usa el dueño de la base.
+  migrar:
+    <<: *node
+    command: npm run migrar -w api
+    environment:
+      MIGRACION_DATABASE_URL: postgres://postgres:solo_local@bd:5432/cepasi
+      # La base del compose no tiene TLS; solo se acepta sin certificado en local.
+      BD_SIN_TLS: bd
+    volumes:
+      - ./api/src:/app/api/src:ro
+      - ./api/sql:/app/api/sql:ro
+    depends_on:
+      bd: { condition: service_healthy }
+
+  api:
+    <<: *node
+    # Sin --env-file: --watch falla si el .env no existe, y aquí no existe.
+    working_dir: /app/api
+    command: node --watch src/servidor.js
+    environment:
+      DATABASE_URL: postgres://cepasi_app:solo_local@bd:5432/cepasi
+      BD_SIN_TLS: bd
+      PORT: 8080
+      ORIGENES_PERMITIDOS: http://localhost:3000
+    ports: ["127.0.0.1:8090:8080"]
+    volumes:
+      - ./api/src:/app/api/src:ro
+    depends_on:
+      migrar: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/salud').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      retries: 20
+
+  web:
+    <<: *node
+    command: npm run dev -w web
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8090
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./web/src:/app/web/src:ro
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      retries: 40
+
 volumes:
   datos:

@@ -24,3 +24,8 @@ test('una base remota exige certificado', () => {
   const o = opcionesConexion('postgres://a:b@bd.ejemplo.com/cepasi?sslmode=require', 'CA')
   assert.equal(o.ssl.rejectUnauthorized, true)
 })
+
+test('BD_SIN_TLS exime solo al equipo nombrado', () => {
+  assert.equal(opcionesConexion('postgres://a:b@bd/cepasi', '', 'bd').ssl, undefined)
+  assert.throws(() => opcionesConexion('postgres://a:b@bd.ejemplo.com/cepasi', '', 'bd'))
+})

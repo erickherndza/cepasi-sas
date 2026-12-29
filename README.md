@@ -8,7 +8,19 @@ web/   Next.js: panel y PWA del técnico
 docs/  Servicios por contratar
 ```
 
-## Arrancar en local
+## Ver todo en Docker
+
+```
+npm run arriba    # base, migraciones, API y web
+npm run logs
+npm run abajo     # detiene; los datos se conservan
+```
+
+Web en http://localhost:3000 y API en http://localhost:8090/salud. Los cambios en
+`api/src` y `web/src` se ven sin reconstruir. Si cambian las dependencias o hay
+una migración nueva, repetir `npm run arriba`.
+
+## Arrancar sin Docker (solo la base en Docker)
 
 ```
 npm install

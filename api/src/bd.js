@@ -3,9 +3,10 @@ import pg from 'pg'
 const LOCALES = ['localhost', '127.0.0.1']
 
 /** TLS verificado siempre que la base no esté en esta máquina. */
-export function opcionesConexion(url, ca) {
+export function opcionesConexion(url, ca, sinTls = process.env.BD_SIN_TLS) {
   const u = new URL(url)
-  if (LOCALES.includes(u.hostname)) return { connectionString: url }
+  // sinTls nombra el servicio de la base en docker compose; nunca se define en producción.
+  if (LOCALES.includes(u.hostname) || u.hostname === sinTls) return { connectionString: url }
   if (!ca) throw new Error('Falta DATABASE_CA_CERT para conectar a una base remota')
   u.searchParams.delete('sslmode')
   return { connectionString: u.toString(), ssl: { ca, rejectUnauthorized: true } }

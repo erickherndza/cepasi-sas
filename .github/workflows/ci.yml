@@ -15,7 +15,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: docker compose up -d --wait
+      - run: docker compose up -d --wait bd
       - run: npm run migrar
       - run: npm test
       - run: npm audit --audit-level=high

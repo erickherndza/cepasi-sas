@@ -4,7 +4,10 @@
   "workspaces": ["api", "web"],
   "engines": { "node": ">=20" },
   "scripts": {
-    "bd": "docker compose up -d --wait",
+    "bd": "docker compose up -d --wait bd",
+    "arriba": "docker compose up -d --build --wait",
+    "abajo": "docker compose down",
+    "logs": "docker compose logs -f api web",
     "migrar": "npm run migrar -w api",
     "api": "npm run dev -w api",
     "web": "npm run dev -w web",

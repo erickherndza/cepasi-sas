@@ -1,0 +1,12 @@
+# Solo para desarrollo local. No sirve para producción.
+FROM node:22-slim
+WORKDIR /app
+RUN chown node:node /app
+USER node
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node api/package.json api/
+COPY --chown=node:node web/package.json web/
+RUN npm ci
+COPY --chown=node:node api api
+COPY --chown=node:node web web
+ENV NEXT_TELEMETRY_DISABLED=1
