@@ -94,12 +94,12 @@ services:
   publico:
     <<: *node
     profiles: [publico]
-    command: node /app/publico.mjs
+    command: node /app/api/src/publico.js
     environment:
       CLAVE_DEMO: ${CLAVE_DEMO:-}
     ports: ["127.0.0.1:3100:3100"]
     volumes:
-      - ./docker/publico.mjs:/app/publico.mjs:ro
+      - ./api/src:/app/api/src:ro
     depends_on:
       web_publico: { condition: service_healthy }
 

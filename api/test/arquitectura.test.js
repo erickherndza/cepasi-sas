@@ -44,3 +44,13 @@ test('la entrada para otros sistemas exige llave', async () => {
   const sin = await app.inject({ method: 'POST', url: '/integracion/clientes', payload: { clientes: [{ nombre: 'x' }] } })
   assert.equal(sin.statusCode, 401)
 })
+
+test('el enlace de demostración solo abre sin contraseña la ficha del QR y su reporte', async () => {
+  const { esLibre } = await import('../src/publico.js')
+  assert.ok(esLibre('GET', '/e/DEMO0001?v=1') && esLibre('GET', '/api/ficha/DEMO0001') && esLibre('POST', '/api/ficha/DEMO0001/reporte'))
+  for (const [metodo, ruta] of [['GET', '/panel'], ['GET', '/'], ['GET', '/api/panel/resumen'], ['GET', '/api/panel/codigo/DEMO0001'],
+    ['POST', '/api/panel/equipos/x/eventos'], ['POST', '/api/integracion/clientes'], ['GET', '/e/DEMO0001/../../panel'],
+    ['GET', '/api/ficha/../panel/resumen'], ['GET', '/api/ficha/%2e%2e'], ['GET', '/_next/static/../../panel'], ['POST', '/e/DEMO0001']]) {
+    assert.ok(!esLibre(metodo, ruta), `${metodo} ${ruta}`)
+  }
+})
