@@ -2,9 +2,9 @@
 import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
-import { Clases } from '../../../../componentes/clases'
+import { Inventario } from '../../../../componentes/inventario'
 import { type Contacto, Organigrama } from '../../../../componentes/organigrama'
-import { type Alerta, type Equipo, type Evento, Boton, Espera, EVENTOS, fecha, hora, TablaEquipos, Tarjeta, useApi } from '../../../../componentes/panel'
+import { type Alerta, type Equipo, type Evento, Boton, Espera, EVENTOS, fecha, hora, Tarjeta, useApi } from '../../../../componentes/panel'
 import { Plano } from '../../../../componentes/plano'
 import { type Sede, Ubicacion } from '../../../../componentes/ubicacion'
 
@@ -98,13 +98,13 @@ function Ficha() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      {ver !== 'inventario' && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Cifra titulo="Total de extintores" valor={`${c.equipos} equipos`} detalle={`${estados[0][1]} operativos • ${estados[2][1]} en atención`} />
         <Cifra titulo="Sucursales / plantas" valor={`${c.sedes.length} ${c.sedes.length === 1 ? 'sede' : 'sedes'}`} detalle={c.sedes.map((s) => s.nombre).join(', ')} />
         <Cifra titulo="Próximo mantenimiento" valor={fecha(proximo ?? null)} detalle={vencidos ? `${vencidos} ya vencido(s)` : 'Ninguno vencido'} />
         <Cifra titulo="Alertas pendientes" valor={<span className={c.alertas ? 'text-orange-700' : ''}>{c.alertas} alertas</span>} detalle={`${alertas.filter((a) => a.urgente).length} urgentes`} />
         <Cifra titulo="Contacto principal" valor={enlace?.nombre ?? 'Sin asignar'} detalle={enlace ? `${enlace.cargo} • ${enlace.telefono ?? ''}` : ''} />
-      </div>
+      </div>}
 
       <nav aria-label="Secciones del cliente" className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-xl bg-slate-200 p-1 print:hidden">
         {pestanas.map(([clave, texto]) => (
@@ -188,23 +188,7 @@ function Ficha() {
         </div>
       ))}
 
-      {ver === 'inventario' && (
-        <>
-          <Tarjeta titulo="Por tipo de extintor">
-            <ul className="grid gap-x-8 sm:grid-cols-2">
-              {[...agrupar(c.lista, (e) => e.articulo)].map(([tipo, lista]) => (
-                <li key={tipo} className="flex items-center justify-between gap-3 border-b border-gray-100 py-2 text-sm">
-                  <span className="font-medium">{tipo}</span>
-                  <span className="flex items-center gap-3"><Clases clases={lista[0].datos.clases} /><b className="w-8 text-right">{lista.length}</b></span>
-                </li>
-              ))}
-            </ul>
-          </Tarjeta>
-          {[...agrupar(c.lista, (e) => e.planta ?? 'Sin planta')].map(([planta, lista]) => (
-            <Tarjeta key={planta} titulo={`${planta} (${lista.length})`}><TablaEquipos equipos={lista} conCliente={false} /></Tarjeta>
-          ))}
-        </>
-      )}
+      {ver === 'inventario' && <Tarjeta titulo={`Inventario de extintores (${c.equipos})`}><Inventario equipos={c.lista} /></Tarjeta>}
 
       {ver === 'historial' && <Tarjeta titulo="Historial de servicios (últimos 100)"><Servicios lista={c.historial} /></Tarjeta>}
       {ver === 'organigrama' && <Tarjeta titulo="Organigrama y contactos"><Organigrama contactos={c.contactos} /></Tarjeta>}

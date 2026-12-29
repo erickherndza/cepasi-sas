@@ -25,7 +25,13 @@ const ALERTAS = `SELECT a.id, a.tipo, a.urgente, a.vence::text, a.creada_en, q.i
 const EQUIPOS = `SELECT q.id, q.numero, a.nombre AS articulo, a.datos, q.estado, q.proximo_mantenimiento::text AS proximo,
     coalesce(q.proximo_mantenimiento < (now() AT TIME ZONE 'America/Santo_Domingo')::date, false) AS vencido,
     p.nombre AS planta, e.nombre AS empresa, t.codigo,
-    q.plano_id, q.pos_x::float, q.pos_y::float
+    q.plano_id, q.pos_x::float, q.pos_y::float,
+    (SELECT v.datos->>'ubicacion' FROM evento v WHERE v.equipo_id = q.id AND v.tipo IN ('despacho','instalacion')
+       AND NOT EXISTS (SELECT 1 FROM evento x WHERE x.equipo_id = q.id AND x.anula_id = v.id)
+     ORDER BY v.ocurrido_en DESC LIMIT 1) AS ubicacion,
+    (SELECT max(v.ocurrido_en) FROM evento v WHERE v.equipo_id = q.id
+       AND v.tipo IN ('inspeccion','instalacion','recarga','mantenimiento')
+       AND NOT EXISTS (SELECT 1 FROM evento x WHERE x.equipo_id = q.id AND x.anula_id = v.id)) AS ultima_revision
   FROM equipo q
   JOIN articulo a ON a.id = q.articulo_id
   LEFT JOIN planta p ON p.id = q.planta_id

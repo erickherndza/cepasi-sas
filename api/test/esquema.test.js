@@ -216,3 +216,17 @@ test('la ubicación de una sede: solo la propia, con datos válidos y desde un o
   assert.deepEqual(await sql(A, 'SELECT latitud::float, longitud::float FROM planta WHERE id = $1', [A.planta]), [punto])
   assert.deepEqual(await sql(B, 'SELECT latitud FROM planta WHERE id = $1', [B.planta]), [{ latitud: null }])
 })
+
+test('el inventario da la ubicación y la última revisión, sin contar lo anulado', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00030')
+  await registrar(A, id, 'instalacion', '2026-01-01T12:00Z')
+  await registrar(A, id, 'inspeccion', '2026-03-01T12:00Z')
+  const error = await registrar(A, id, 'inspeccion', '2026-04-01T12:00Z')
+  await registrar(A, id, 'anulacion', '2026-04-02T12:00Z', { anula: error })
+  await sql(A, `INSERT INTO evento (id, organizacion_id, equipo_id, tipo, ocurrido_en, usuario_id, datos)
+    VALUES ($1,$2,$3,'instalacion','2026-02-01',$4,'{"ubicacion":"Pasillo A"}')`, [randomUUID(), A.org, id, A.usuario])
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: A.org }) })
+  const equipo = (await app.inject(`/panel/equipos/${id}`)).json()
+  assert.equal(equipo.ubicacion, 'Pasillo A')
+  assert.equal(equipo.ultima_revision, '2026-03-01T12:00:00.000Z')
+})

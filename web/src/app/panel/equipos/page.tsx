@@ -1,27 +1,16 @@
 'use client'
-import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { Suspense } from 'react'
-import { type Equipo, Espera, TablaEquipos, Tarjeta, useApi } from '../../../componentes/panel'
+import { Inventario } from '../../../componentes/inventario'
+import { type Equipo, Espera, Tarjeta, useApi } from '../../../componentes/panel'
 
-function Inventario() {
+function Todos() {
   const q = useSearchParams().get('q') ?? ''
   const { datos, error } = useApi<Equipo[]>('/panel/equipos')
   if (!datos) return <Espera error={error} />
-  const lista = datos.filter((e) => `${e.numero} ${e.planta} ${e.empresa} ${e.articulo}`.toLowerCase().includes(q.toLowerCase()))
-  return (
-    <Tarjeta>
-      {q && <p className="mb-3 text-sm">{lista.length} resultado(s) para “{q}”. <Link href="/panel/equipos" className="underline">Quitar filtro</Link></p>}
-      <TablaEquipos equipos={lista} />
-    </Tarjeta>
-  )
+  return <Tarjeta titulo={`Inventario de extintores (${datos.length})`}><Inventario key={q} equipos={datos} conCliente busqueda={q} /></Tarjeta>
 }
 
 export default function Equipos() {
-  return (
-    <>
-      <h1 className="text-2xl font-bold">Inventario de extintores</h1>
-      <Suspense fallback={<Espera error="" />}><Inventario /></Suspense>
-    </>
-  )
+  return <Suspense fallback={<Espera error="" />}><Todos /></Suspense>
 }

@@ -15,14 +15,16 @@ INSERT INTO campo (organizacion_id, categoria_id, clave, etiqueta, opciones)
   ('uso','Categoría de uso','["Residencial o vehicular","Comercial","Industrial","Especializado"]'),
   ('tamano','Capacidad','["2.5 lb","5 lb","10 lb","20 lb","30 lb","6 L","2.5 gal","50 lb","150 lb"]'),
   ('activacion','Activación','["manual","automático"]'),
-  ('montaje','Montaje','["pared","móvil","aéreo"]')) c(clave, etiqueta, opciones)
+  ('montaje','Montaje','["pared","móvil","aéreo"]'),
+  ('marca','Marca','["Marca demo A","Marca demo B","Marca demo C"]')) c(clave, etiqueta, opciones)
  ON CONFLICT DO NOTHING;
 
 -- Tipos de extintor. El mantenimiento anual es un supuesto por confirmar.
 INSERT INTO articulo (id, organizacion_id, categoria_id, nombre, meses_mantenimiento, datos)
  SELECT md5(a.ref)::uuid, org_actual(), md5('extintor')::uuid, a.nombre, 12,
         jsonb_build_object('agente', a.agente, 'clases', to_jsonb(string_to_array(a.clases, ',')),
-          'tamano', a.tamano, 'uso', a.uso, 'montaje', a.montaje, 'activacion', a.activacion)
+          'tamano', a.tamano, 'uso', a.uso,
+          'marca', 'Marca demo ' || (array['A','B','C'])[1 + length(a.ref) % 3], 'montaje', a.montaje, 'activacion', a.activacion)
  FROM (VALUES
   ('abc5','PQS ABC 5 lb','PQS ABC','A,B,C','5 lb','Residencial o vehicular','pared','manual'),
   ('abc10','PQS ABC 10 lb','PQS ABC','A,B,C','10 lb','Comercial','pared','manual'),
@@ -214,12 +216,24 @@ INSERT INTO tarjeta_qr (organizacion_id, equipo_id, codigo)
  ON CONFLICT DO NOTHING;
 
 -- La mayoría operativos; unos pocos usados, vencidos, con falla, por vencer, retirados o despachados.
-INSERT INTO evento (id, organizacion_id, equipo_id, tipo, ocurrido_en, usuario_id, planta_id, plano_id, pos_x, pos_y)
+-- Ubicación específica: el área del plano donde cae el punto, o una referencia genérica.
+CREATE TEMP TABLE area (nombre text, x numeric, y numeric, w numeric, h numeric) ON COMMIT DROP;
+INSERT INTO area VALUES
+ ('Recepción',2,3,13,20), ('Oficinas',15,3,20,20), ('Comedor',35,3,17,20), ('Vestidores y baños',52,3,13,20),
+ ('Enfermería',65,3,9,20), ('Cuarto eléctrico',74,3,11,20), ('Mantenimiento',85,3,13,20),
+ ('Materia prima',2,28,18,30), ('Corte',20,28,16,30), ('Mecanizado',36,28,18,30), ('Soldadura',54,28,18,30),
+ ('Pintura',72,28,14,30), ('Químicos',86,28,12,30), ('Ensamblaje',2,63,34,34), ('Control de calidad',36,63,15,34),
+ ('Empaque',51,63,12,34), ('Producto terminado',63,63,21,34), ('Muelle de carga',84,63,14,34);
+
+INSERT INTO evento (id, organizacion_id, equipo_id, tipo, ocurrido_en, usuario_id, planta_id, plano_id, pos_x, pos_y, datos)
  SELECT md5('ev1-' || n)::uuid, org_actual(), md5('eq' || n)::uuid,
    CASE WHEN n % 29 = 7 THEN 'despacho' ELSE 'instalacion' END,
    now() - CASE WHEN n % 29 = 3 THEN interval '14 months' WHEN n % 29 = 5 THEN interval '350 days'
                 ELSE make_interval(days => 40 + (n % 9)::int * 30) END,
-   md5('T-00' || (1 + n % 2))::uuid, md5(cliente || planta)::uuid, plano_id, x, y
+   md5('T-00' || (1 + n % 2))::uuid, md5(cliente || planta)::uuid, plano_id, x, y,
+   jsonb_build_object('ubicacion', coalesce(
+     (SELECT a.nombre FROM area a WHERE ubicado.x BETWEEN a.x AND a.x + a.w AND ubicado.y BETWEEN a.y AND a.y + a.h),
+     (array['Entrada principal','Pasillo A','Pasillo B','Salida de emergencia','Área de trabajo'])[1 + (n % 5)::int]))
  FROM unidad LEFT JOIN ubicado USING (n) ON CONFLICT (id) DO NOTHING;
 INSERT INTO evento (id, organizacion_id, equipo_id, tipo, ocurrido_en, usuario_id, planta_id, nota)
  SELECT md5('ev2-' || n)::uuid, org_actual(), md5('eq' || n)::uuid,

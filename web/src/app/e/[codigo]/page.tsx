@@ -12,7 +12,7 @@ type Ficha = {
 }
 
 const CAMPOS: Record<string, string> = {
-  agente: 'Agente', tamano: 'Capacidad', uso: 'Categoría de uso', montaje: 'Montaje', activacion: 'Activación',
+  marca: 'Marca', agente: 'Agente', tamano: 'Capacidad', uso: 'Categoría de uso', montaje: 'Montaje', activacion: 'Activación',
 }
 
 // Solo secciones de este equipo: quien escanea no tiene sesión.
