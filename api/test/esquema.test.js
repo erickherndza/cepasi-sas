@@ -314,3 +314,31 @@ test('planos: cada organización ve solo sus sedes y sus equipos', { skip: omiti
   assert.equal((await app.inject(`/panel/sedes/${B.planta}/equipos`)).statusCode, 404)
   assert.equal((await app.inject('/panel/sedes/no-es-uuid/equipos')).statusCode, 404)
 })
+
+test('tarjetas: una activa por equipo, sin repetir códigos ni cruzar organizaciones', { skip: omitir }, async () => {
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: A.org }) })
+  const id = await crearEquipo(A, 'EXT-00091')
+  const emitir = (payload) => app.inject({ method: 'POST', url: '/panel/tarjetas', payload })
+  const activas = async () => (await sql(A, 'SELECT codigo FROM tarjeta_qr WHERE equipo_id = $1 AND activa', [id])).map((r) => r.codigo)
+  const primera = { id: randomUUID(), equipo_id: id }
+  const { codigo } = (await emitir(primera)).json()
+  assert.equal((await emitir(primera)).json().codigo, codigo)
+  assert.deepEqual(await activas(), [codigo])
+  // Un código de otra organización no se puede tomar, y la tarjeta actual sigue activa.
+  assert.equal((await emitir({ id: randomUUID(), equipo_id: id, codigo: B.codigo })).statusCode, 409)
+  assert.deepEqual(await activas(), [codigo])
+  assert.equal((await emitir({ id: randomUUID(), equipo_id: B.equipo })).statusCode, 404)
+  assert.equal((await emitir({ id: randomUUID(), equipo_id: id, codigo: 'corto' })).statusCode, 400)
+
+  const impresa = randomBytes(6).toString('hex').toUpperCase()
+  await emitir({ id: randomUUID(), equipo_id: id, codigo: impresa, nota: 'Reemplazo' })
+  assert.deepEqual(await activas(), [impresa])
+  assert.equal((await app.inject(`/ficha/${codigo}`)).statusCode, 404)
+  assert.equal((await app.inject(`/ficha/${impresa}`)).statusCode, 200)
+
+  const editar = (tarjeta, activa) => app.inject({ method: 'POST', url: `/panel/tarjetas/${tarjeta}`, payload: { activa, nota: '' } })
+  assert.equal((await editar(primera.id, true)).statusCode, 200)
+  assert.deepEqual(await activas(), [codigo])
+  const [ajena] = await sql(B, 'SELECT id FROM tarjeta_qr WHERE codigo = $1', [B.codigo])
+  assert.equal((await editar(ajena.id, false)).statusCode, 404)
+})

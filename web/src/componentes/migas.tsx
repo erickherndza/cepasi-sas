@@ -3,7 +3,7 @@ import Link from 'next/link'
 // Las secciones que ya tienen pantalla.
 const SECCIONES: [string, string][] = [
   ['Panel general', '/panel'], ['Alertas y vencidos', '/panel/alertas'], ['Avisos por correo', '/panel/avisos'], ['Clientes', '/panel/clientes'],
-  ['Inventario', '/panel/equipos'], ['Planos y ubicaciones', '/panel/planos'], ['Reportes por confirmar', '/panel/reportes'],
+  ['Inventario', '/panel/equipos'], ['Planos y ubicaciones', '/panel/planos'], ['Códigos QR', '/panel/codigos'], ['Reportes por confirmar', '/panel/reportes'],
 ]
 
 /** Dónde está uno y por dónde volver. `ruta` va después de Inicio; el último paso es la pantalla actual. */

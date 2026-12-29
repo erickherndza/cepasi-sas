@@ -1,4 +1,5 @@
 // Consultas del panel de oficina. Todas exigen sesión y corren dentro de su organización.
+import { randomInt } from 'node:crypto'
 import { conOrganizacion } from './bd.js'
 import { armarAvisos, AVISABLES, REGLAS_INICIALES } from './avisos.js'
 
@@ -11,6 +12,11 @@ const PERMITIDOS = {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// Sin 0, O, 1, I ni L: el código también se teclea a mano.
+const LETRAS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
+const codigoNuevo = () => Array.from({ length: 8 }, () => LETRAS[randomInt(LETRAS.length)]).join('')
+const APAGAR = 'UPDATE tarjeta_qr SET activa = false WHERE equipo_id = $1 AND activa'
 
 // Cada equipo se inspecciona cada mes. Cuenta como revisión también instalar, recargar o dar mantenimiento.
 // Como "vencido", no se guarda: se calcula con la fecha.
@@ -241,6 +247,60 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     const sede = UUID.test(id) ? await filas('SELECT 1 FROM planta WHERE id = $1', [id]) : []
     if (!sede.length) return respuesta.code(404).send({ error: 'Sede no encontrada' })
     return filas(`${EQUIPOS} WHERE q.planta_id = $1 ORDER BY q.numero LIMIT 2000`, [id])
+  })
+
+  ruta('/panel/tarjetas', async (filas) => ({
+    equipos: await filas(`${EQUIPOS} ORDER BY q.numero LIMIT 2000`),
+    tarjetas: await filas(`SELECT id, equipo_id, codigo, activa, nota, emitida_en FROM tarjeta_qr
+      ORDER BY activa DESC, emitida_en DESC LIMIT 5000`),
+  }))
+
+  // Emite una tarjeta (o registra una ya impresa) y desactiva la anterior. El id lo crea quien envía.
+  app.post('/panel/tarjetas', {
+    onRequest: exigirSesion,
+    schema: { body: { type: 'object', additionalProperties: false, required: ['id', 'equipo_id'], properties: {
+      id: { type: 'string', format: 'uuid' }, equipo_id: { type: 'string', format: 'uuid' },
+      codigo: { type: 'string', pattern: '^[A-Z0-9]{8,16}$' }, nota: { type: 'string', maxLength: 500 },
+    } } },
+  }, async (peticion, respuesta) => {
+    const t = peticion.body
+    try {
+      return await conOrganizacion(pool, peticion.sesion.organizacionId, async (c) => {
+        const equipo = await c.query('SELECT 1 FROM equipo WHERE id = $1 FOR NO KEY UPDATE', [t.equipo_id])
+        if (!equipo.rowCount) return respuesta.code(404).send({ error: 'Equipo no encontrado' })
+        const { rows: [repetida] } = await c.query('SELECT codigo FROM tarjeta_qr WHERE id = $1 AND equipo_id = $2', [t.id, t.equipo_id])
+        if (repetida) return repetida
+        await c.query(APAGAR, [t.equipo_id])
+        const { rows: [nueva] } = await c.query(
+          'INSERT INTO tarjeta_qr (id, organizacion_id, equipo_id, codigo, nota) VALUES ($1, org_actual(), $2, $3, $4) RETURNING codigo',
+          [t.id, t.equipo_id, t.codigo ?? codigoNuevo(), t.nota?.trim() || null])
+        return nueva
+      })
+    } catch (e) {
+      // La transacción se deshace entera: la tarjeta anterior sigue activa.
+      if (e.code === '23505') return respuesta.code(409).send({ error: 'Ese código ya está en uso' })
+      throw e
+    }
+  })
+
+  app.post('/panel/tarjetas/:id', {
+    onRequest: exigirSesion,
+    schema: { body: { type: 'object', additionalProperties: false, required: ['activa', 'nota'],
+      properties: { activa: { type: 'boolean' }, nota: { type: 'string', maxLength: 500 } } } },
+  }, async (peticion, respuesta) => {
+    const { id } = peticion.params
+    const { activa, nota } = peticion.body
+    const noEsta = () => respuesta.code(404).send({ error: 'Tarjeta no encontrada' })
+    if (!UUID.test(id)) return noEsta()
+    return conOrganizacion(pool, peticion.sesion.organizacionId, async (c) => {
+      const { rows: [tarjeta] } = await c.query('SELECT equipo_id FROM tarjeta_qr WHERE id = $1', [id])
+      if (!tarjeta) return noEsta()
+      await c.query('SELECT 1 FROM equipo WHERE id = $1 FOR NO KEY UPDATE', [tarjeta.equipo_id])
+      // Solo una tarjeta activa por equipo.
+      if (activa) await c.query(APAGAR, [tarjeta.equipo_id])
+      await c.query('UPDATE tarjeta_qr SET activa = $2, nota = $3 WHERE id = $1', [id, activa, nota.trim() || null])
+      return { ok: true }
+    })
   })
 
   ruta('/panel/reportes', (filas) => filas(`SELECT r.id, r.origen, r.mensaje, r.contacto, r.estado, r.creado_en,
