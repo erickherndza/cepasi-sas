@@ -2,21 +2,21 @@
 import { useParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { CLASES, Clases } from '../../../componentes/clases'
-import { AGENTES, Dato, tipoDeEquipo } from '../../../componentes/detalle'
+import { AGENTES, Dato, DetalleExtintor, tipoDeEquipo } from '../../../componentes/detalle'
 import { Marco, type Menu } from '../../../componentes/marco'
 import { ESTADOS, fecha, Tarjeta } from '../../../componentes/panel'
 
 type Ficha = {
   numero: string; categoria: string; articulo: string; datos: Record<string, string> & { clases?: string[] }
   estado: string | null; vencido: boolean
-  ultimo_mantenimiento: string | null; proximo_mantenimiento: string | null; ultima_revision: string | null
+  ultimo_mantenimiento: string | null; proximo_mantenimiento: string | null; ultima_revision: string | null; instalado: string | null
 }
 
 // Solo secciones de este equipo: quien escanea no tiene sesión.
 const menu = (codigo: string): Menu => [
   ['Este extintor', [['estado', `/e/${codigo}#estado`], ['datos-del-equipo', `/e/${codigo}#datos`],
     ['mantenimiento', `/e/${codigo}#mantenimiento`], ['clases-de-fuego', `/e/${codigo}#clases`]]],
-  ['Ayuda', [['reportar-un-problema']]],
+  ['Ayuda', [['reportar-un-problema', `/e/${codigo}#reportar`]]],
 ]
 
 /** Un mes después, sin pasarse de mes (31 de enero da 28 de febrero), igual que la base. */
@@ -51,6 +51,9 @@ function Contenido({ f }: { f: Ficha }) {
           <h2 className="text-lg font-semibold">Información del equipo</h2>
           <dl className="grid gap-3 sm:grid-cols-2">
             <Dato titulo="Número de equipo">{f.numero}</Dato>
+            <Dato titulo="Categoría">{f.categoria}</Dato>
+            <Dato titulo="Fecha de instalación">{fecha(f.instalado)}</Dato>
+            <Dato titulo="Último mantenimiento o recarga">{fecha(f.ultimo_mantenimiento)}</Dato>
             <Dato titulo="Tipo de producto">{AGENTES[f.datos.agente] ?? '—'}</Dato>
             <Dato titulo="Tipo de equipo">{tipoDeEquipo(f)}</Dato>
             <Dato titulo="Marca / modelo">{[f.datos.marca, f.articulo].filter(Boolean).join(' · ')}</Dato>
@@ -84,10 +87,75 @@ function Contenido({ f }: { f: Ficha }) {
   )
 }
 
+const campo = 'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm'
+const INCIDENTES = [['uso', 'Se usó'], ['averia', 'Está averiado'], ['falta', 'No está en su sitio'], ['otro', 'Otro']]
+
+/** Aviso sin sesión: no cambia el estado; Cepasi lo confirma. */
+function Reportar({ codigo }: { codigo: string }) {
+  const [tipo, setTipo] = useState('')
+  const [mensaje, setMensaje] = useState('')
+  const [contacto, setContacto] = useState('')
+  const [aviso, setAviso] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const [id, setId] = useState(() => crypto.randomUUID())
+
+  async function enviar(e: React.FormEvent) {
+    e.preventDefault()
+    setEnviando(true)
+    const r = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/ficha/${encodeURIComponent(codigo)}/reporte`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ id, tipo, mensaje, contacto }),
+    }).catch(() => null)
+    setEnviando(false)
+    if (!r?.ok) return setAviso(r?.status === 429 ? 'Demasiados envíos. Espere un minuto.' : 'No se envió. Revise la señal e intente de nuevo.')
+    setAviso('Reporte enviado. Cepasi lo revisará.')
+    setTipo(''); setMensaje(''); setContacto(''); setId(crypto.randomUUID())
+  }
+
+  return (
+    <form id="reportar" onSubmit={enviar} className="space-y-3 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-semibold">Reportar un incidente</h2>
+      <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">Reportar aquí no sustituye llamar al <a href="tel:911" className="font-bold underline">9-1-1</a> en una emergencia.</p>
+      <fieldset className="flex flex-wrap gap-2">
+        <legend className="mb-1 text-sm">¿Qué pasó?</legend>
+        {INCIDENTES.map(([v, t]) => (
+          <label key={v} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${tipo === v ? 'border-[#6b2a70] bg-purple-50' : 'border-gray-300'}`}>
+            <input type="radio" name="tipo" value={v} checked={tipo === v} onChange={() => { setTipo(v); setAviso('') }} required />{t}
+          </label>
+        ))}
+      </fieldset>
+      <label className="block text-sm">Detalle<textarea value={mensaje} onChange={(e) => setMensaje(e.target.value)} required={tipo === 'otro'} maxLength={1000} rows={3} className={campo} /></label>
+      <label className="block text-sm">Su nombre o teléfono (opcional)<input value={contacto} onChange={(e) => setContacto(e.target.value)} maxLength={200} className={campo} /></label>
+      <button disabled={enviando} className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{enviando ? 'Enviando…' : 'Enviar reporte'}</button>
+      <p role="status" className="text-sm font-medium">{aviso}</p>
+    </form>
+  )
+}
+
+/** Solo aparece a quien tiene sesión: validar trabajos, registrar uso, préstamo o sustitución. */
+function Tecnico({ codigo, alCambiar }: { codigo: string; alCambiar: () => void }) {
+  const [equipo, setEquipo] = useState('')
+  const [abierto, setAbierto] = useState(false)
+  useEffect(() => {
+    fetch(`${process.env.NEXT_PUBLIC_API_URL}/panel/codigo/${encodeURIComponent(codigo)}`)
+      .then((r) => (r.ok ? r.json() : null)).then((d) => setEquipo(d?.equipo_id ?? '')).catch(() => {})
+  }, [codigo])
+  if (!equipo) return null
+  return (
+    <div className="rounded-xl border-2 border-[#6b2a70] bg-purple-50 p-4">
+      {abierto && <DetalleExtintor id={equipo} alCerrar={() => setAbierto(false)} alCambiar={alCambiar} />}
+      <p className="font-semibold">Técnico de Cepasi</p>
+      <p className="text-sm text-gray-700">Validar inspección o mantenimiento, registrar uso o falla, y dejar un equipo en préstamo o sustitución.</p>
+      <button type="button" onClick={() => setAbierto(true)} className="mt-2 rounded-lg bg-[#6b2a70] px-4 py-2 text-sm font-semibold text-white">✓ Validar y registrar trabajo</button>
+    </div>
+  )
+}
+
 export default function FichaPublica() {
   const { codigo } = useParams<{ codigo: string }>()
   const [ficha, setFicha] = useState<Ficha>()
   const [error, setError] = useState('')
+  const [cambios, setCambios] = useState(0)
 
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/ficha/${encodeURIComponent(codigo)}`, { signal: AbortSignal.timeout(15_000) })
@@ -97,13 +165,17 @@ export default function FichaPublica() {
         setFicha(await r.json())
       })
       .catch(() => setError('No se pudo consultar. Revise la señal e intente de nuevo.'))
-  }, [codigo])
+  }, [codigo, cambios])
 
   return (
     <Marco menu={menu(codigo)} etiqueta="Ficha del extintor" derecha="Ficha pública"
       centro={<p className="truncate text-sm text-white/80">Control de extintores</p>}>
       <div className="mx-auto max-w-4xl space-y-5">
-        {ficha ? <Contenido f={ficha} /> : <Tarjeta><p>{error || 'Consultando…'}</p></Tarjeta>}
+        {ficha ? <>
+          <Tecnico codigo={codigo} alCambiar={() => setCambios((n) => n + 1)} />
+          <Contenido f={ficha} />
+          <Reportar codigo={codigo} />
+        </> : <Tarjeta><p>{error || 'Consultando…'}</p></Tarjeta>}
       </div>
     </Marco>
   )

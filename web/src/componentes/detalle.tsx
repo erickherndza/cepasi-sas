@@ -3,8 +3,9 @@ import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { type Equipo, type Evento, dia, Espera, EVENTOS, fecha, hora, situacion, useApi } from './panel'
 
-type Detalle = Equipo & { historial: Evento[]; tecnicos: { id: string; nombre: string }[] }
-type Enviar = (cuerpo: object) => Promise<boolean>
+type Otro = { id: string; numero: string; articulo?: string }
+type Detalle = Equipo & { historial: Evento[]; tecnicos: { id: string; nombre: string }[]; dejado: Otro | null; sustituye: Otro | null; libres: Otro[] }
+type Enviar = (cuerpo: object, accion?: 'eventos' | 'retiro' | 'devolucion') => Promise<boolean>
 
 const campo = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm'
 const MOTIVOS = ['Amago de incendio', 'Cortocircuito', 'Fuga o derrame inflamable', 'Simulacro o práctica', 'Descarga accidental', 'Otro']
@@ -110,6 +111,74 @@ function Atencion({ e, enviar, urgente }: { e: Detalle; enviar: Enviar; urgente:
   )
 }
 
+/** Cuando no se puede reparar en el sitio: se lleva al almacén y puede quedar otro en su lugar. */
+function Reemplazo({ e, enviar }: { e: Detalle; enviar: Enviar }) {
+  const [tipo, setTipo] = useState('prestamo')
+  const [otro, setOtro] = useState('')
+  const [tecnico, setTecnico] = useState('')
+  const [nota, setNota] = useState('')
+  const [baja, setBaja] = useState(false)
+  const [confirmo, setConfirmo] = useState(false)
+  const [id, setId] = useState(() => crypto.randomUUID())
+  const instalado = ['operativo', 'utilizado', 'con_falla'].includes(e.estado ?? '')
+  const quien = (
+    <label className="text-sm">Técnico
+      <select value={tecnico} onChange={(ev) => setTecnico(ev.target.value)} required className={campo}>
+        <option value="">Elegir…</option>
+        {e.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+      </select>
+    </label>
+  )
+
+  if (e.estado === 'en_servicio' && e.dejado) {
+    return (
+      <form className="space-y-3 rounded-xl border border-l-4 border-blue-200 border-l-blue-600 bg-blue-50 p-4" onSubmit={async (ev) => {
+        ev.preventDefault()
+        if (await enviar({ id, ocurrido_en: new Date().toISOString(), usuario_id: tecnico }, 'devolucion')) setId(crypto.randomUUID())
+      }}>
+        <h3 className="font-semibold">Préstamo abierto: {e.dejado.numero} quedó en su lugar</h3>
+        {quien}
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" required />Confirmo que este equipo volvió a su sitio y el prestado regresó al almacén.</label>
+        <button className="rounded-lg bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white">Devolver el original</button>
+      </form>
+    )
+  }
+  return (
+    <>
+      {e.sustituye && <p className="rounded-lg bg-blue-50 p-3 text-sm">Este equipo está <b>en préstamo</b> en lugar de {e.sustituye.numero}. La devolución se registra desde ese equipo.</p>}
+      {instalado && (
+        <details className="rounded-xl border border-gray-200 p-4">
+          <summary className="cursor-pointer text-lg font-semibold">Préstamo o sustitución (se lleva al almacén)</summary>
+          <form className="mt-3 space-y-3" onSubmit={async (ev) => {
+            ev.preventDefault()
+            const con = tipo !== 'ninguno'
+            await enviar({ id, ocurrido_en: new Date().toISOString(), usuario_id: tecnico, nota,
+              ...(con && { reemplazo: tipo, reemplazo_id: otro }), ...(tipo === 'sustitucion' && { baja }) }, 'retiro')
+          }}>
+            <Opciones nombre="reemplazo" valor={tipo} cambiar={setTipo}
+              opciones={[['prestamo', 'Dejar en préstamo'], ['sustitucion', 'Sustituir'], ['ninguno', 'Retirar sin dejar otro']]} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              {tipo !== 'ninguno' && (
+                <label className="text-sm">Equipo que queda en su lugar
+                  <select value={otro} onChange={(ev) => setOtro(ev.target.value)} required className={campo}>
+                    <option value="">{e.libres.length ? 'Elegir…' : 'No hay equipos libres en el almacén'}</option>
+                    {e.libres.map((l) => <option key={l.id} value={l.id}>{l.numero} · {l.articulo}</option>)}
+                  </select>
+                </label>
+              )}
+              {quien}
+            </div>
+            <label className="block text-sm">Motivo<textarea value={nota} onChange={(ev) => setNota(ev.target.value)} required maxLength={1000} rows={2} className={campo} /></label>
+            {tipo === 'sustitucion' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={baja} onChange={(ev) => setBaja(ev.target.checked)} />Dar de baja el original. Es definitivo.</label>}
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmo} onChange={(ev) => setConfirmo(ev.target.checked)} required />Confirmo el retiro. Queda en el historial y no se borra.</label>
+            <button className="rounded-lg bg-[#6b2a70] px-3 py-1.5 text-sm font-semibold text-white">Registrar retiro</button>
+          </form>
+        </details>
+      )}
+    </>
+  )
+}
+
 /** Lo que hay que avisar arriba de la ficha; vacío si está en orden. */
 function alerta(e: Detalle): [string, string] | null {
   if (e.estado === 'utilizado') return ['Utilizado', 'EQUIPO UTILIZADO. No está operativo: requiere recarga o reemplazo inmediato.']
@@ -179,9 +248,9 @@ export function FichaExtintor({ id, alCambiar, alCerrar }: { id: string; alCambi
   const { datos: e, error, recargar } = useApi<Detalle>(`/panel/equipos/${encodeURIComponent(id)}`)
   const [aviso, setAviso] = useState<[boolean, string]>()
 
-  const enviar: Enviar = async (cuerpo) => {
+  const enviar: Enviar = async (cuerpo, accion = 'eventos') => {
     setAviso([true, 'Guardando…'])
-    const r = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/panel/equipos/${id}/eventos`, {
+    const r = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/panel/equipos/${id}/${accion}`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(15_000),
     }).catch(() => null)
     if (!r?.ok) {
@@ -231,6 +300,13 @@ export function FichaExtintor({ id, alCambiar, alCerrar }: { id: string; alCambi
           </section>
           {(urgente || porVencer) && <Atencion e={e} enviar={enviar} urgente={!!urgente} />}
           <Inspeccion e={e} enviar={enviar} />
+          {!urgente && !porVencer && e.estado === 'operativo' && (
+            <details className="rounded-xl border border-gray-200 p-4">
+              <summary className="cursor-pointer text-lg font-semibold">Registrar recarga o mantenimiento</summary>
+              <div className="mt-3"><Atencion e={e} enviar={enviar} urgente={false} /></div>
+            </details>
+          )}
+          <Reemplazo e={e} enviar={enviar} />
           <section className="space-y-3">
             <h3 className="text-lg font-semibold">Registro de evento de uso (descarga)</h3>
             <div className="rounded-xl border border-amber-300 border-l-4 border-l-red-600 bg-amber-50 p-4 text-sm">

@@ -255,5 +255,12 @@ INSERT INTO reporte (organizacion_id, equipo_id, origen, mensaje, mensaje_id)
 UPDATE planta p SET latitud = 18.47 + s.n * 0.004, longitud = -69.94 + s.n * 0.005
  FROM (SELECT id, row_number() OVER (ORDER BY nombre) AS n FROM planta WHERE organizacion_id = org_actual()) s
  WHERE p.id = s.id AND p.latitud IS NULL;
+-- Equipos libres en el almacén, para préstamos y sustituciones.
+INSERT INTO equipo (id, organizacion_id, articulo_id, numero)
+ SELECT md5('stock' || n)::uuid, org_actual(), md5('abc10')::uuid, 'EXT-' || lpad((900 + n)::text, 5, '0') FROM generate_series(1, 5) n
+ ON CONFLICT DO NOTHING;
+INSERT INTO tarjeta_qr (organizacion_id, equipo_id, codigo)
+ SELECT org_actual(), md5('stock' || n)::uuid, 'DEMO09' || lpad(n::text, 2, '0') FROM generate_series(1, 5) n
+ ON CONFLICT DO NOTHING;
 SELECT revisar_vencimientos((now() AT TIME ZONE 'America/Santo_Domingo')::date);
 COMMIT;

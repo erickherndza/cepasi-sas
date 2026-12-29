@@ -3,11 +3,18 @@ import Link from 'next/link'
 import { Espera, hora, Tarjeta, useApi } from '../../../componentes/panel'
 import { Migas } from '../../../componentes/migas'
 
-type Reporte = { id: string; origen: string; mensaje: string; estado: string; creado_en: string; equipo_id: string | null; numero: string | null }
+type Reporte = { id: string; origen: string; mensaje: string; estado: string; creado_en: string; equipo_id: string | null; numero: string | null; contacto: string | null }
 const ESTADO: Record<string, string> = { por_confirmar: 'Por confirmar', confirmado: 'Confirmado', descartado: 'Descartado' }
 
 export default function Reportes() {
-  const { datos, error } = useApi<Reporte[]>('/panel/reportes')
+  const { datos, error, recargar } = useApi<Reporte[]>('/panel/reportes')
+  async function resolver(id: string, estado: 'confirmado' | 'descartado') {
+    await fetch(`${process.env.NEXT_PUBLIC_API_URL}/panel/reportes/${id}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ estado }), signal: AbortSignal.timeout(15_000),
+    }).catch(() => null)
+    recargar()
+    window.dispatchEvent(new Event('cepasi:cambio'))
+  }
   return (
     <>
       <Migas ruta={[['Reportes por confirmar']]} />
@@ -20,8 +27,14 @@ export default function Reportes() {
                 <p className="font-medium">{r.mensaje}</p>
                 <p className="text-sm text-gray-600">
                   {r.equipo_id ? <Link href={`/panel/equipos/${r.equipo_id}`} className="underline">{r.numero}</Link> : 'Sin equipo identificado'}
-                  {' • '}{r.origen === 'qr' ? 'Por QR' : 'Por correo'} • {hora(r.creado_en)} • {ESTADO[r.estado]}
+                  {r.contacto && ` • ${r.contacto}`}{' • '}{r.origen === 'qr' ? 'Por QR' : 'Por correo'} • {hora(r.creado_en)} • {ESTADO[r.estado]}
                 </p>
+                {r.estado === 'por_confirmar' && (
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" onClick={() => resolver(r.id, 'confirmado')} className="rounded-lg bg-[#6b2a70] px-3 py-1 text-sm font-medium text-white">Confirmar</button>
+                    <button type="button" onClick={() => resolver(r.id, 'descartado')} className="rounded-lg border border-gray-300 px-3 py-1 text-sm font-medium hover:bg-gray-100">Descartar</button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

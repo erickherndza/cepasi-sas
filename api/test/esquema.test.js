@@ -157,7 +157,7 @@ test('un reporte alerta sin cambiar el estado y el correo no se procesa dos vece
 test('la ficha pública responde sin sesión, sin datos del cliente y solo con tarjeta activa', { skip: omitir }, async () => {
   const leer = async () => (await pool.query('SELECT * FROM ficha_publica($1)', [A.codigo])).rows
   const [ficha] = await leer()
-  assert.deepEqual(Object.keys(ficha).sort(), ['articulo', 'categoria', 'datos', 'estado', 'numero',
+  assert.deepEqual(Object.keys(ficha).sort(), ['articulo', 'categoria', 'datos', 'estado', 'instalado', 'numero',
     'proximo_mantenimiento', 'ultima_revision', 'ultimo_mantenimiento', 'vencido'])
   assert.equal(ficha.numero, 'EXT-00001')
   await sql(A, 'UPDATE tarjeta_qr SET activa = false WHERE codigo = $1', [A.codigo])
@@ -341,4 +341,44 @@ test('tarjetas: una activa por equipo, sin repetir códigos ni cruzar organizaci
   assert.deepEqual(await activas(), [codigo])
   const [ajena] = await sql(B, 'SELECT id FROM tarjeta_qr WHERE codigo = $1', [B.codigo])
   assert.equal((await editar(ajena.id, false)).statusCode, 404)
+})
+
+test('reporte desde el QR: queda por confirmar, sin duplicar y sin cambiar el estado', { skip: omitir }, async () => {
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: B.org }) })
+  const reporte = { id: randomUUID(), tipo: 'averia', mensaje: 'Manguera rota' }
+  const enviar = (codigo, payload) => app.inject({ method: 'POST', url: `/ficha/${codigo}/reporte`, payload })
+  const antes = (await equipo(B, B.equipo)).estado
+  assert.equal((await enviar(B.codigo, reporte)).statusCode, 200)
+  assert.equal((await enviar(B.codigo, reporte)).statusCode, 200)
+  assert.equal((await enviar('NOEXISTE1', reporte)).statusCode, 404)
+  const lista = (await app.inject('/panel/reportes')).json().filter((r) => r.mensaje === 'Está averiado: Manguera rota')
+  assert.equal(lista.length, 1)
+  assert.equal((await equipo(B, B.equipo)).estado, antes)
+  const resolver = () => app.inject({ method: 'POST', url: `/panel/reportes/${lista[0].id}`, payload: { estado: 'confirmado' } })
+  assert.equal((await resolver()).statusCode, 200)
+  assert.equal((await resolver()).statusCode, 404)
+  assert.equal((await sql(B, 'SELECT 1 FROM alerta WHERE reporte_id = $1 AND cerrada_en IS NULL', [lista[0].id])).length, 0)
+})
+
+test('préstamo: sale el averiado, queda otro en su sitio y luego se devuelve', { skip: omitir }, async () => {
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: A.org }) })
+  const malo = await crearEquipo(A, 'EXT-00092'), libre = await crearEquipo(A, 'EXT-00093')
+  await registrar(A, malo, 'instalacion', '2026-03-01T12:00:00-04:00')
+  await registrar(A, malo, 'falla', '2026-04-01T12:00:00-04:00')
+  const cuerpo = { id: randomUUID(), ocurrido_en: new Date(Date.now() - 60_000).toISOString(), usuario_id: A.usuario, nota: 'No se pudo reparar en el taller móvil', reemplazo: 'prestamo', reemplazo_id: libre }
+  const retirar = (id, payload) => app.inject({ method: 'POST', url: `/panel/equipos/${id}/retiro`, payload })
+  assert.equal((await retirar(malo, { ...cuerpo, reemplazo_id: B.equipo })).statusCode, 409)
+  assert.equal((await equipo(A, malo)).estado, 'con_falla')
+  assert.equal((await retirar(malo, cuerpo)).statusCode, 200)
+  assert.equal((await retirar(malo, cuerpo)).statusCode, 200)
+  assert.equal((await equipo(A, malo)).estado, 'en_servicio')
+  assert.equal((await equipo(A, libre)).estado, 'operativo')
+  assert.equal((await app.inject(`/panel/equipos/${malo}`)).json().dejado.id, libre)
+  const devolver = await app.inject({ method: 'POST', url: `/panel/equipos/${malo}/devolucion`,
+    payload: { id: randomUUID(), ocurrido_en: new Date().toISOString(), usuario_id: A.usuario } })
+  assert.equal(devolver.statusCode, 200)
+  assert.equal((await equipo(A, malo)).estado, 'operativo')
+  const vuelto = (await app.inject(`/panel/equipos/${libre}`)).json()
+  assert.deepEqual([vuelto.estado, vuelto.planta], ['en_servicio', null])
+  assert.ok(vuelto.libres.some((e) => e.id === libre))
 })

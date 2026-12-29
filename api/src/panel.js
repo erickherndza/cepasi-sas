@@ -1,6 +1,7 @@
 // Consultas del panel de oficina. Todas exigen sesión y corren dentro de su organización.
 import { randomInt } from 'node:crypto'
 import { conOrganizacion } from './bd.js'
+import { prestamoDe, rutasReemplazo } from './reemplazo.js'
 import { armarAvisos, AVISABLES, REGLAS_INICIALES } from './avisos.js'
 
 // Desde qué estados se puede anotar cada cosa en la oficina.
@@ -203,6 +204,15 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
 
   ruta('/panel/equipos', (filas) => filas(`${EQUIPOS} ORDER BY q.numero LIMIT 2000`))
 
+  // Para que un técnico con sesión abra el equipo desde la ficha del QR.
+  ruta('/panel/codigo/:codigo', async (filas, peticion, respuesta) => {
+    const [tarjeta] = await filas('SELECT equipo_id FROM tarjeta_qr WHERE codigo = $1 AND activa',
+      [peticion.params.codigo.toUpperCase()])
+    return tarjeta ?? respuesta.code(404).send({ error: 'Código no encontrado' })
+  })
+
+  rutasReemplazo(app, { pool, exigirSesion })
+
   ruta('/panel/equipos/:id', async (filas, peticion, respuesta) => {
     const { id } = peticion.params
     const [equipo] = UUID.test(id) ? await filas(`${EQUIPOS} WHERE q.id = $1`, [id]) : []
@@ -211,6 +221,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
       ...equipo,
       historial: await filas(`${EVENTOS} WHERE v.equipo_id = $1 ORDER BY v.ocurrido_en DESC`, [id]),
       tecnicos: await filas('SELECT id, nombre FROM usuario WHERE activo ORDER BY nombre'),
+      ...(await prestamoDe(filas, equipo)),
     }
   })
 
@@ -301,6 +312,23 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
       await c.query('UPDATE tarjeta_qr SET activa = $2, nota = $3 WHERE id = $1', [id, activa, nota.trim() || null])
       return { ok: true }
     })
+  })
+
+  // Confirmar o descartar un reporte cierra su alerta. No cambia el estado del equipo.
+  app.post('/panel/reportes/:id', {
+    onRequest: exigirSesion,
+    schema: { body: { type: 'object', additionalProperties: false, required: ['estado'],
+      properties: { estado: { enum: ['confirmado', 'descartado'] } } } },
+  }, async (peticion, respuesta) => {
+    const { id } = peticion.params
+    const filas = UUID.test(id) ? await conOrganizacion(pool, peticion.sesion.organizacionId, async (c) => {
+      const { rows } = await c.query("UPDATE reporte SET estado = $2 WHERE id = $1 AND estado = 'por_confirmar' RETURNING id",
+        [id, peticion.body.estado])
+      if (rows.length) await c.query('UPDATE alerta SET cerrada_en = now() WHERE reporte_id = $1 AND cerrada_en IS NULL', [id])
+      return rows
+    }) : []
+    if (!filas.length) return respuesta.code(404).send({ error: 'Reporte no encontrado o ya resuelto' })
+    return { ok: true }
   })
 
   ruta('/panel/reportes', (filas) => filas(`SELECT r.id, r.origen, r.mensaje, r.contacto, r.estado, r.creado_en,
