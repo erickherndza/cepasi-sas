@@ -6,7 +6,7 @@ export type Sede = { id: string; nombre: string; latitud: number | null; longitu
 
 const boton = 'rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-100'
 
-export function Ubicacion({ sede }: { sede: Sede }) {
+export function Ubicacion({ sede, alGuardar }: { sede: Sede; alGuardar?: () => void }) {
   const [punto, setPunto] = useState(sede.latitud === null ? null : { latitud: sede.latitud, longitud: sede.longitud! })
   const [texto, setTexto] = useState('')
   const [aviso, setAviso] = useState('')
@@ -18,7 +18,7 @@ export function Ubicacion({ sede }: { sede: Sede }) {
       signal: AbortSignal.timeout(15_000),
     }).catch(() => null)
     if (!r?.ok) return setAviso('No se pudo guardar.')
-    setPunto(nuevo); setTexto(''); setAviso('Ubicación guardada.')
+    setPunto(nuevo); setTexto(''); setAviso('Ubicación guardada.'); alGuardar?.()
   }
 
   const aqui = () => {

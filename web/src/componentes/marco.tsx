@@ -9,7 +9,7 @@ export type Menu = [string, [string, string?, number?][]][]
 const PANEL: Menu = [
   ['📌 General', [['panel-general', '/panel'], ['alertas-y-vencidos', '/panel/alertas'], ['avisos-por-correo', '/panel/avisos']]],
   ['🛠️ Técnicos y PWA', [['estado-técnicos-campo'], ['descargas-de-viaje'], ['cola-de-envío']]],
-  ['🧯 Administración', [['clientes', '/panel/clientes'], ['inventario-extintores', '/panel/equipos'], ['planos-y-ubicaciones'], ['códigos-qr']]],
+  ['🧯 Administración', [['clientes', '/panel/clientes'], ['inventario-extintores', '/panel/equipos'], ['planos-y-ubicaciones', '/panel/planos'], ['códigos-qr']]],
   ['📝 Reportes y eventos', [['reportes-por-confirmar', '/panel/reportes'], ['buzón-de-clientes']]],
   ['🚀 Fase 2', [['rutas-y-bitácoras'], ['ventas-y-catálogo']]],
 ]

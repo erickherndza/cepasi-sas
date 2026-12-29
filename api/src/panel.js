@@ -230,6 +230,19 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     return { ok: true }
   })
 
+  ruta('/panel/sedes', async (filas) => filas(`SELECT p.id, p.nombre, e.nombre AS empresa, p.latitud::float, p.longitud::float,
+      (SELECT count(*)::int FROM equipo q WHERE q.planta_id = p.id) AS equipos,
+      coalesce((SELECT json_agg(json_build_object('id', l.id, 'nombre', l.nombre, 'ruta', l.ruta) ORDER BY l.nombre)
+        FROM plano l WHERE l.planta_id = p.id), '[]') AS planos
+    FROM planta p JOIN empresa e ON e.id = p.empresa_id ORDER BY e.nombre, p.nombre LIMIT 500`))
+
+  ruta('/panel/sedes/:id/equipos', async (filas, peticion, respuesta) => {
+    const { id } = peticion.params
+    const sede = UUID.test(id) ? await filas('SELECT 1 FROM planta WHERE id = $1', [id]) : []
+    if (!sede.length) return respuesta.code(404).send({ error: 'Sede no encontrada' })
+    return filas(`${EQUIPOS} WHERE q.planta_id = $1 ORDER BY q.numero LIMIT 2000`, [id])
+  })
+
   ruta('/panel/reportes', (filas) => filas(`SELECT r.id, r.origen, r.mensaje, r.contacto, r.estado, r.creado_en,
       q.id AS equipo_id, q.numero
     FROM reporte r LEFT JOIN equipo q ON q.id = r.equipo_id ORDER BY r.creado_en DESC LIMIT 200`))

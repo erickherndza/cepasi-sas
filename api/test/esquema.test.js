@@ -305,3 +305,12 @@ test('avisos: reglas por organización, sin duplicar al guardar dos veces', { sk
   assert.deepEqual(ajeno.reglas.correos_cepasi, [])
   assert.ok(!ajeno.avisos.some((a) => a.asunto.includes('EXT-00090')))
 })
+
+test('planos: cada organización ve solo sus sedes y sus equipos', { skip: omitir }, async () => {
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: A.org }) })
+  const sedes = (await app.inject('/panel/sedes')).json()
+  assert.deepEqual(sedes.map((s) => s.id), [A.planta])
+  assert.equal((await app.inject(`/panel/sedes/${A.planta}/equipos`)).statusCode, 200)
+  assert.equal((await app.inject(`/panel/sedes/${B.planta}/equipos`)).statusCode, 404)
+  assert.equal((await app.inject('/panel/sedes/no-es-uuid/equipos')).statusCode, 404)
+})
