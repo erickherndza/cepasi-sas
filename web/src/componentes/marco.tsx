@@ -76,7 +76,8 @@ export function MarcoPanel({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const contar = () => setCambios((n) => n + 1)
     window.addEventListener('cepasi:cambio', contar)
-    return () => window.removeEventListener('cepasi:cambio', contar)
+    window.addEventListener('focus', contar)
+    return () => { window.removeEventListener('cepasi:cambio', contar); window.removeEventListener('focus', contar) }
   }, [])
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/panel/resumen`)

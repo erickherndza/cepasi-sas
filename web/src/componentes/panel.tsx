@@ -41,6 +41,11 @@ export function useApi<T>(ruta: string) {
   const [error, setError] = useState('')
   const [version, setVersion] = useState(0)
   useEffect(() => {
+    const volver = () => setVersion((v) => v + 1)
+    window.addEventListener('focus', volver)
+    return () => window.removeEventListener('focus', volver)
+  }, [])
+  useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}${ruta}`, { signal: AbortSignal.timeout(15_000) })
       .then(async (r) => {
         if (!r.ok) return setError(r.status === 401 ? 'Inicie sesión para ver el panel.' : r.status === 404 ? 'No encontrado.' : 'La API respondió con un error.')

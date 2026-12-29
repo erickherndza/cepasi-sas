@@ -242,6 +242,8 @@ function Falla({ e, enviar }: { e: Detalle; enviar: Enviar }) {
 
 /** Lo que hay que avisar arriba de la ficha; vacío si está en orden. */
 function alerta(e: Detalle): [string, string] | null {
+  const pendientes = e.reportes.filter((r) => r.estado === 'por_confirmar').length
+  if (pendientes) return ['Incidente reportado', `${pendientes === 1 ? 'HAY UN INCIDENTE REPORTADO' : `HAY ${pendientes} INCIDENTES REPORTADOS`} por confirmar. Revise el equipo y confirme o descarte.`]
   if (e.estado === 'utilizado') return ['Utilizado', 'EQUIPO UTILIZADO. No está operativo: requiere recarga o reemplazo inmediato.']
   if (e.estado === 'con_falla') return ['Con falla', 'EQUIPO CON FALLA. No está operativo: requiere revisión inmediata.']
   if (e.vencido && e.estado !== 'de_baja') return ['Vencido', `EQUIPO VENCIDO. El mantenimiento debió hacerse el ${fecha(e.proximo)}.`]
@@ -335,7 +337,8 @@ export function FichaExtintor({ id, alCambiar, alCerrar }: { id: string; alCambi
   }
 
   const [estado, color] = e ? situacion(e) : ['', '']
-  const urgente = e ? alerta(e) : null
+  const aviso_ = e ? alerta(e) : null
+  const urgente = e && (e.estado === 'utilizado' || e.estado === 'con_falla' || (e.vencido && e.estado !== 'de_baja'))
   const porVencer = estado === 'Por vencer' || estado === 'En servicio'
   const instalado = e && [...e.historial].reverse().find((v) => v.tipo === 'instalacion' && !v.anulado)
   return (
@@ -343,14 +346,14 @@ export function FichaExtintor({ id, alCambiar, alCerrar }: { id: string; alCambi
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-5 py-3">
         <h2 className="text-lg font-bold">
           {e ? `Detalle de extintor: ${e.numero} (${[e.articulo, e.datos.marca].filter(Boolean).join(' · ')})` : 'Detalle de extintor'}{' '}
-          {e && <span className={`rounded-full px-3 py-1 text-sm ${urgente ? 'bg-red-600 text-white' : color}`}>{urgente ? `⚠ Alerta: ${urgente[0]}` : estado}</span>}
+          {e && <span className={`rounded-full px-3 py-1 text-sm ${aviso_ ? 'bg-red-600 text-white' : color}`}>{aviso_ ? `⚠ Alerta: ${aviso_[0]}` : estado}</span>}
         </h2>
         {alCerrar && <button type="button" onClick={alCerrar} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100">✕ Cerrar</button>}
       </div>
       {!e ? <div className="p-5"><Espera error={error} /></div> : (
         <div className="space-y-5 p-5">
           {aviso && <p role="status" className={`rounded-lg p-3 text-sm font-medium ${aviso[0] ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>{aviso[1]}</p>}
-          {urgente && <p className="rounded-xl border border-red-200 border-l-4 border-l-red-600 bg-red-50 p-4 font-semibold text-red-800">⚠ {urgente[1]}</p>}
+          {aviso_ && <p className="rounded-xl border border-red-200 border-l-4 border-l-red-600 bg-red-50 p-4 font-semibold text-red-800">⚠ {aviso_[1]}</p>}
           <section className="space-y-3">
             <h3 className="text-lg font-semibold">Información del equipo</h3>
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

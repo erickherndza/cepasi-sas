@@ -208,7 +208,9 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
 
   // Para que un técnico con sesión abra el equipo desde la ficha del QR.
   ruta('/panel/codigo/:codigo', async (filas, peticion, respuesta) => {
-    const [tarjeta] = await filas('SELECT equipo_id FROM tarjeta_qr WHERE codigo = $1 AND activa',
+    const [tarjeta] = await filas(`SELECT t.equipo_id, (SELECT count(*)::int FROM reporte r
+        WHERE r.equipo_id = t.equipo_id AND r.estado = 'por_confirmar') AS pendientes
+      FROM tarjeta_qr t WHERE t.codigo = $1 AND t.activa`,
       [peticion.params.codigo.toUpperCase()])
     return tarjeta ?? respuesta.code(404).send({ error: 'Código no encontrado' })
   })

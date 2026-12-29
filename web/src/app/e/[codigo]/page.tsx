@@ -94,7 +94,7 @@ const INCIDENTES = [['uso', 'Se usó'], ['averia', 'Está averiado'], ['falta', 
 const ahora = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 
 /** Aviso sin sesión: no cambia el estado; Cepasi lo confirma. */
-function Reportar({ codigo }: { codigo: string }) {
+function Reportar({ codigo, alEnviar }: { codigo: string; alEnviar: () => void }) {
   const [tipo, setTipo] = useState('')
   const [mensaje, setMensaje] = useState('')
   const [cuando, setCuando] = useState('')
@@ -115,6 +115,7 @@ function Reportar({ codigo }: { codigo: string }) {
     if (r?.status === 409) return setAviso('NO se registró: este equipo ya tiene varios reportes pendientes. Llame a Cepasi.')
     if (!r?.ok) return setAviso(r?.status === 429 ? 'Demasiados envíos. Espere un minuto.' : 'No se envió. Revise la señal e intente de nuevo.')
     setAviso('Reporte enviado. Cepasi lo revisará.')
+    alEnviar()
     setTipo(''); setMensaje(''); setContacto(''); setCuando(ahora()); setId(crypto.randomUUID())
   }
 
@@ -141,18 +142,20 @@ function Reportar({ codigo }: { codigo: string }) {
 }
 
 /** Solo aparece a quien tiene sesión: validar trabajos, registrar uso, préstamo o sustitución. */
-function Tecnico({ codigo, alCambiar }: { codigo: string; alCambiar: () => void }) {
+function Tecnico({ codigo, version, alCambiar }: { codigo: string; version: number; alCambiar: () => void }) {
   const [equipo, setEquipo] = useState('')
+  const [pendientes, setPendientes] = useState(0)
   const [abierto, setAbierto] = useState(false)
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/panel/codigo/${encodeURIComponent(codigo)}`)
-      .then((r) => (r.ok ? r.json() : null)).then((d) => setEquipo(d?.equipo_id ?? '')).catch(() => {})
-  }, [codigo])
+      .then((r) => (r.ok ? r.json() : null)).then((d) => { setEquipo(d?.equipo_id ?? ''); setPendientes(d?.pendientes ?? 0) }).catch(() => {})
+  }, [codigo, version])
   if (!equipo) return null
   return (
     <div className="rounded-xl border-2 border-[#6b2a70] bg-purple-50 p-4">
       {abierto && <DetalleExtintor id={equipo} alCerrar={() => setAbierto(false)} alCambiar={alCambiar} />}
       <p className="font-semibold">Técnico de Cepasi</p>
+      {pendientes > 0 && <p role="alert" className="my-2 rounded-lg bg-red-600 p-3 font-semibold text-white">⚠ {pendientes === 1 ? '1 incidente reportado' : `${pendientes} incidentes reportados`} por confirmar</p>}
       <p className="text-sm text-gray-700">Validar inspección o mantenimiento, registrar uso o falla, y dejar un equipo en préstamo o sustitución.</p>
       <button type="button" onClick={() => setAbierto(true)} className="mt-2 rounded-lg bg-[#6b2a70] px-4 py-2 text-sm font-semibold text-white">✓ Validar y registrar trabajo</button>
     </div>
@@ -180,9 +183,9 @@ export default function FichaPublica() {
       centro={<p className="truncate text-sm text-white/80">Control de extintores</p>}>
       <div className="mx-auto max-w-4xl space-y-5">
         {ficha ? <>
-          <Tecnico codigo={codigo} alCambiar={() => setCambios((n) => n + 1)} />
+          <Tecnico codigo={codigo} version={cambios} alCambiar={() => setCambios((n) => n + 1)} />
           <Contenido f={ficha} />
-          <Reportar codigo={codigo} />
+          <Reportar codigo={codigo} alEnviar={() => setCambios((n) => n + 1)} />
         </> : <Tarjeta><p>{error || 'Consultando…'}</p></Tarjeta>}
       </div>
     </Marco>

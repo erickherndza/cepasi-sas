@@ -409,3 +409,15 @@ test('el reporte guarda cuándo pasó y no acepta una fecha futura', { skip: omi
   assert.equal(lista.find((r) => r.mensaje === 'Otro incidente: con fecha').ocurrido_en, '2026-03-05T14:30:00.000Z')
   assert.ok(!lista.some((r) => r.mensaje === 'Otro incidente: futuro'))
 })
+
+test('un incidente reportado crea una alerta urgente que sale de primera', { skip: omitir }, async () => {
+  const o = await crearOrganizacion()
+  await registrar(o, o.equipo, 'instalacion', '2026-03-01T12:00:00-04:00')
+  const otro = await crearEquipo(o, 'EXT-00002')
+  await registrar(o, otro, 'instalacion', '2026-03-01T12:00:00-04:00')
+  await registrar(o, otro, 'uso', '2026-04-01T12:00:00-04:00')
+  await sql(o, "SELECT reportar_publico($1, 'Se usó', NULL, 'urgente-1')", [o.codigo])
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: o.org }) })
+  const [primera] = (await app.inject('/panel/resumen')).json().alertas_abiertas
+  assert.deepEqual([primera.tipo, primera.urgente, primera.equipo_id], ['reporte', true, o.equipo])
+})
