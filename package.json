@@ -1,0 +1,14 @@
+{
+  "name": "cepasi-sas",
+  "private": true,
+  "workspaces": ["api", "web"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "bd": "docker compose up -d --wait",
+    "migrar": "npm run migrar -w api",
+    "api": "npm run dev -w api",
+    "web": "npm run dev -w web",
+    "test": "npm test -w api",
+    "build": "npm run build -w web"
+  }
+}

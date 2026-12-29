@@ -1,0 +1,12 @@
+node_modules/
+.next/
+out/
+.env
+.env.*
+!.env.example
+*.pem
+*.crt
+*.key
+*-firebase-adminsdk-*.json
+.DS_Store
+*.log

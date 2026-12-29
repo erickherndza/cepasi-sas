@@ -1,0 +1,19 @@
+{
+  "name": "cepasi-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/servidor.js",
+    "start": "node src/servidor.js",
+    "migrar": "node --env-file-if-exists=.env src/migrar.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.1",
+    "fastify": "^5.12.10",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1"
+  }
+}
