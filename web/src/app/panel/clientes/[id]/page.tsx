@@ -63,7 +63,7 @@ function Servicios({ lista }: { lista: Evento[] }) {
 function Ficha() {
   const { id } = useParams<{ id: string }>()
   const ver = useSearchParams().get('ver') ?? 'resumen'
-  const { datos: c, error } = useApi<Cliente>(`/panel/clientes/${encodeURIComponent(id)}`)
+  const { datos: c, error, recargar } = useApi<Cliente>(`/panel/clientes/${encodeURIComponent(id)}`)
   const resumen = useApi<{ alertas_abiertas: Alerta[] }>('/panel/resumen')
   if (!c) return <Espera error={error} />
 
@@ -180,7 +180,7 @@ function Ficha() {
             <div className="space-y-5">
               <Ubicacion sede={s} />
               {c.planos.filter((p) => p.planta === s.nombre).map((p) => (
-                <Plano key={p.id} nombre={p.nombre} ruta={p.ruta} equipos={c.lista.filter((e) => e.plano_id === p.id)} />
+                <Plano key={p.id} nombre={p.nombre} ruta={p.ruta} equipos={c.lista.filter((e) => e.plano_id === p.id)} alCambiar={() => { recargar(); resumen.recargar() }} />
               ))}
               {!conPlano.has(s.nombre) && <p className="text-sm text-gray-600">Sin plano cargado.</p>}
             </div>
@@ -188,7 +188,7 @@ function Ficha() {
         </div>
       ))}
 
-      {ver === 'inventario' && <Tarjeta titulo={`Inventario de extintores (${c.equipos})`}><Inventario equipos={c.lista} /></Tarjeta>}
+      {ver === 'inventario' && <Tarjeta titulo={`Inventario de extintores (${c.equipos})`}><Inventario equipos={c.lista} alCambiar={() => { recargar(); resumen.recargar() }} /></Tarjeta>}
 
       {ver === 'historial' && <Tarjeta titulo="Historial de servicios (últimos 100)"><Servicios lista={c.historial} /></Tarjeta>}
       {ver === 'organigrama' && <Tarjeta titulo="Organigrama y contactos"><Organigrama contactos={c.contactos} /></Tarjeta>}

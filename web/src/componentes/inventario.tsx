@@ -2,24 +2,10 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { Clases } from './clases'
-import { type Equipo, ESTADOS, fecha } from './panel'
+import { DetalleExtintor } from './detalle'
+import { AMBAR, AZUL, dia, type Equipo, fecha, GRIS, NARANJA, situacion, VERDE } from './panel'
 
 const boton = 'rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-100 disabled:text-gray-400'
-const VERDE = 'bg-green-100 text-green-800', AMBAR = 'bg-amber-100 text-amber-900', NARANJA = 'bg-orange-100 text-orange-900'
-const AZUL = 'bg-blue-100 text-blue-900', GRIS = 'bg-gray-100 text-gray-700'
-
-const dia = (f: string | Date) => new Date(f).toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' })
-
-/** Lo que se muestra como estado: la base guarda el estado; "vencido" y "por vencer" salen de la fecha. */
-function situacion(e: Equipo): [string, string] {
-  if (e.estado === 'de_baja' || e.estado === 'despachado' || !e.estado) return [ESTADOS[e.estado ?? ''] ?? 'Sin despachar', GRIS]
-  if (e.estado === 'en_servicio') return ['En servicio', AZUL]
-  if (e.estado !== 'operativo') return [ESTADOS[e.estado], NARANJA]
-  if (e.vencido) return ['Vencido', NARANJA]
-  if (e.proximo && e.proximo <= dia(new Date(Date.now() + 30 * 86_400_000))) return ['Por vencer', AMBAR]
-  return ['Operativo', VERDE]
-}
-
 // Una celda que empiece con = + - @ se ejecutaría como fórmula al abrirla en Excel.
 const celda = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`
 
@@ -47,7 +33,8 @@ function Filtro({ titulo, valor, cambiar, opciones }: { titulo: string; valor: s
   )
 }
 
-export function Inventario({ equipos, conCliente = false, busqueda = '' }: { equipos: Equipo[]; conCliente?: boolean; busqueda?: string }) {
+export function Inventario({ equipos, conCliente = false, busqueda = '', alCambiar }: { equipos: Equipo[]; conCliente?: boolean; busqueda?: string; alCambiar: () => void }) {
+  const [abierto, setAbierto] = useState('')
   const [texto, setTexto] = useState(busqueda)
   const [sede, setSede] = useState('')
   const [tipo, setTipo] = useState('')
@@ -114,9 +101,10 @@ export function Inventario({ equipos, conCliente = false, busqueda = '' }: { equ
             {visibles.map((e) => {
               const [nombre, color] = situacion(e)
               return (
-                <tr key={e.id} className="hover:bg-slate-50">
+                <tr key={e.id} className="cursor-pointer hover:bg-slate-50"
+                  onClick={(ev) => { if (!(ev.target as HTMLElement).closest('a,button,input')) setAbierto(e.id) }}>
                   <td className="py-2 pr-3"><input type="checkbox" aria-label={`Marcar ${e.numero}`} checked={marcados.has(e.id)} onChange={(ev) => marcar([e.id], ev.target.checked)} /></td>
-                  <td className="whitespace-nowrap pr-3 font-medium">{e.numero}</td>
+                  <td className="whitespace-nowrap pr-3"><button type="button" onClick={() => setAbierto(e.id)} className="font-semibold text-indigo-700 underline">{e.numero}</button></td>
                   <td className="pr-3"><span className="flex items-center gap-2 whitespace-nowrap">{e.articulo}<Clases clases={e.datos.clases} /></span></td>
                   <td className="whitespace-nowrap pr-3">{e.datos.marca ?? '—'}</td>
                   <td className="pr-3">{nombreSede(e)}</td>
@@ -136,6 +124,7 @@ export function Inventario({ equipos, conCliente = false, busqueda = '' }: { equ
         </table>
       </div>
       {!lista.length && <p className="text-sm text-gray-600">Ningún extintor coincide.</p>}
+      {abierto && <DetalleExtintor id={abierto} alCerrar={() => setAbierto('')} alCambiar={alCambiar} />}
 
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <p className="text-gray-600">Mostrando {lista.length ? (actual - 1) * porPagina + 1 : 0} a {Math.min(actual * porPagina, lista.length)} de {lista.length} extintores{marcados.size > 0 && ` · ${marcados.size} marcado(s): exportar e imprimir usan solo esos`}</p>

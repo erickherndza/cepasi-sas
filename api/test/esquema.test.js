@@ -230,3 +230,27 @@ test('el inventario da la ubicación y la última revisión, sin contar lo anula
   assert.equal(equipo.ubicacion, 'Pasillo A')
   assert.equal(equipo.ultima_revision, '2026-03-01T12:00:00.000Z')
 })
+
+test('registrar desde el panel: inspección y uso, sin duplicar ni cruzar organizaciones', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00040')
+  await registrar(A, id, 'instalacion', '2026-01-01T12:00Z')
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: A.org }) })
+  const enviar = (equipoId, payload) => app.inject({ method: 'POST', url: `/panel/equipos/${equipoId}/eventos`, payload })
+  const base = { tipo: 'inspeccion', ocurrido_en: '2026-06-01T12:00:00Z', usuario_id: A.usuario }
+
+  assert.equal((await enviar(id, { ...base, id: randomUUID() })).statusCode, 200)
+  assert.equal((await equipo(A, id)).proximo, '2027-01-01')
+
+  const uso = { ...base, id: randomUUID(), tipo: 'uso', datos: { motivo: 'Cortocircuito', efectivo: 'si', desperfecto: false } }
+  assert.equal((await enviar(B.equipo, uso)).statusCode, 404)
+  assert.equal((await enviar(id, { ...uso, datos: undefined })).statusCode, 400)
+  assert.equal((await enviar(id, { ...uso, datos: { ...uso.datos, desperfecto: true } })).statusCode, 400)
+  assert.equal((await enviar(id, { ...uso, ocurrido_en: '2999-01-01T00:00:00Z' })).statusCode, 400)
+  assert.equal((await enviar(id, { ...uso, usuario_id: B.usuario })).statusCode, 400)
+  assert.deepEqual((await enviar(id, uso)).json(), { estado: 'utilizado' })
+  assert.deepEqual((await enviar(id, uso)).json(), { estado: 'utilizado' })
+  assert.equal((await enviar(id, { ...uso, id: randomUUID() })).statusCode, 409)
+  assert.equal((await enviar(id, { ...base, id: randomUUID() })).statusCode, 409)
+  assert.equal((await sql(A, 'SELECT 1 FROM evento WHERE equipo_id = $1', [id])).length, 3)
+  assert.deepEqual(await abiertas(A, id), ['uso'])
+})

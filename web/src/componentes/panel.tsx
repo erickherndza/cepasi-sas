@@ -9,6 +9,7 @@ export type Alerta = {
 export type Evento = {
   id: string; tipo: string; ocurrido_en: string; nota: string | null; anulado: boolean
   equipo_id: string; numero: string; tecnico: string; planta: string | null
+  datos: { motivo?: string; efectivo?: string; desperfecto?: boolean }
 }
 export type Equipo = {
   id: string; numero: string; articulo: string; datos: { clases?: string[]; agente?: string; marca?: string }; estado: string | null; proximo: string | null
@@ -37,6 +38,7 @@ export const hora = (f: string) => new Date(f).toLocaleString('es-DO',
 export function useApi<T>(ruta: string) {
   const [datos, setDatos] = useState<T>()
   const [error, setError] = useState('')
+  const [version, setVersion] = useState(0)
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}${ruta}`, { signal: AbortSignal.timeout(15_000) })
       .then(async (r) => {
@@ -44,8 +46,8 @@ export function useApi<T>(ruta: string) {
         setDatos(await r.json())
       })
       .catch(() => setError('No se pudo conectar con la API.'))
-  }, [ruta])
-  return { datos, error }
+  }, [ruta, version])
+  return { datos, error, recargar: () => setVersion((v) => v + 1) }
 }
 
 export const Espera = ({ error }: { error: string }) => <p className="p-2 text-gray-600">{error || 'Cargando…'}</p>
@@ -84,3 +86,19 @@ export function ListaAlertas({ alertas }: { alertas: Alerta[] }) {
     </ul>
   )
 }
+
+export const VERDE = 'bg-green-100 text-green-800', AMBAR = 'bg-amber-100 text-amber-900', NARANJA = 'bg-orange-100 text-orange-900'
+export const AZUL = 'bg-blue-100 text-blue-900', GRIS = 'bg-gray-100 text-gray-700'
+
+export const dia = (f: string | Date) => new Date(f).toLocaleDateString('en-CA', { timeZone: 'America/Santo_Domingo' })
+
+/** Lo que se muestra como estado: la base guarda el estado; "vencido" y "por vencer" salen de la fecha. */
+export function situacion(e: Equipo): [string, string] {
+  if (e.estado === 'de_baja' || e.estado === 'despachado' || !e.estado) return [ESTADOS[e.estado ?? ''] ?? 'Sin despachar', GRIS]
+  if (e.estado === 'en_servicio') return ['En servicio', AZUL]
+  if (e.estado !== 'operativo') return [ESTADOS[e.estado], NARANJA]
+  if (e.vencido) return ['Vencido', NARANJA]
+  if (e.proximo && e.proximo <= dia(new Date(Date.now() + 30 * 86_400_000))) return ['Por vencer', AMBAR]
+  return ['Operativo', VERDE]
+}
+

@@ -46,7 +46,7 @@ const CLIENTES = `SELECT e.id, e.nombre, e.actividad,
   LEFT JOIN equipo q ON q.planta_id = p.id
   LEFT JOIN alerta a ON a.equipo_id = q.id AND a.cerrada_en IS NULL`
 
-const EVENTOS = `SELECT v.id, v.tipo, v.ocurrido_en, v.nota, q.id AS equipo_id, q.numero,
+const EVENTOS = `SELECT v.id, v.tipo, v.ocurrido_en, v.nota, v.datos, q.id AS equipo_id, q.numero,
     u.nombre AS tecnico, p.nombre AS planta,
     EXISTS (SELECT 1 FROM evento x WHERE x.anula_id = v.id) AS anulado
   FROM evento v
@@ -99,6 +99,48 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     }
   })
 
+  // Desde la oficina solo se anota la inspección mensual y el uso. El id lo crea quien envía.
+  app.post('/panel/equipos/:id/eventos', {
+    onRequest: exigirSesion,
+    schema: { body: { type: 'object', additionalProperties: false, required: ['id', 'tipo', 'ocurrido_en', 'usuario_id'],
+      properties: {
+        id: { type: 'string', format: 'uuid' }, tipo: { enum: ['inspeccion', 'uso'] },
+        ocurrido_en: { type: 'string', format: 'date-time' }, usuario_id: { type: 'string', format: 'uuid' },
+        nota: { type: 'string', maxLength: 1000 },
+        datos: { type: 'object', additionalProperties: false, properties: {
+          motivo: { type: 'string', minLength: 1, maxLength: 200 }, efectivo: { enum: ['si', 'no', 'parcial'] }, desperfecto: { type: 'boolean' } } },
+      },
+      if: { properties: { tipo: { const: 'uso' } } },
+      then: { required: ['datos'], properties: { datos: { required: ['motivo', 'efectivo', 'desperfecto'] } } },
+    } },
+  }, async (peticion, respuesta) => {
+    const { id: equipo } = peticion.params
+    const e = peticion.body
+    const rechazar = (codigo, error) => respuesta.code(codigo).send({ error })
+    if (!UUID.test(equipo)) return rechazar(404, 'Equipo no encontrado')
+    if (Date.parse(e.ocurrido_en) > Date.now() + 5 * 60_000) return rechazar(400, 'La fecha no puede ser futura')
+    if (e.datos?.desperfecto && !e.nota?.trim()) return rechazar(400, 'Indique el desperfecto')
+
+    return conOrganizacion(pool, peticion.sesion.organizacionId, async (c) => {
+      // El bloqueo evita que dos registros a la vez pasen la comprobación de estado.
+      const { rows: [actual] } = await c.query('SELECT estado, planta_id FROM equipo WHERE id = $1 FOR NO KEY UPDATE', [equipo])
+      if (!actual) return rechazar(404, 'Equipo no encontrado')
+      const repetido = await c.query('SELECT 1 FROM evento WHERE id = $1 AND equipo_id = $2', [e.id, equipo])
+      if (!repetido.rowCount) {
+        const permitidos = e.tipo === 'uso' ? ['operativo', 'con_falla'] : ['operativo']
+        if (!permitidos.includes(actual.estado)) return rechazar(409, 'El estado del equipo no permite este registro')
+        const autor = await c.query('SELECT 1 FROM usuario WHERE id = $1 AND activo', [e.usuario_id])
+        if (!autor.rowCount) return rechazar(400, 'Técnico no válido')
+        await c.query(
+          `INSERT INTO evento (id, organizacion_id, equipo_id, tipo, ocurrido_en, usuario_id, planta_id, nota, datos)
+           VALUES ($1, org_actual(), $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING`,
+          [e.id, equipo, e.tipo, e.ocurrido_en, e.usuario_id, actual.planta_id, e.nota?.trim() || null, e.datos ?? {}])
+      }
+      const { rows: [nuevo] } = await c.query('SELECT estado FROM equipo WHERE id = $1', [equipo])
+      return { estado: nuevo.estado }
+    })
+  })
+
   app.post('/panel/plantas/:id/ubicacion', {
     onRequest: exigirSesion,
     schema: { body: { type: 'object', additionalProperties: false, required: ['latitud', 'longitud'],
@@ -118,7 +160,11 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     const { id } = peticion.params
     const [equipo] = UUID.test(id) ? await filas(`${EQUIPOS} WHERE q.id = $1`, [id]) : []
     if (!equipo) return respuesta.code(404).send({ error: 'Equipo no encontrado' })
-    return { ...equipo, historial: await filas(`${EVENTOS} WHERE v.equipo_id = $1 ORDER BY v.ocurrido_en DESC`, [id]) }
+    return {
+      ...equipo,
+      historial: await filas(`${EVENTOS} WHERE v.equipo_id = $1 ORDER BY v.ocurrido_en DESC`, [id]),
+      tecnicos: await filas('SELECT id, nombre FROM usuario WHERE activo ORDER BY nombre'),
+    }
   })
 
   ruta('/panel/reportes', (filas) => filas(`SELECT r.id, r.origen, r.mensaje, r.contacto, r.estado, r.creado_en,

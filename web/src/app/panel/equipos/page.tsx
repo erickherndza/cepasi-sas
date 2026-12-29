@@ -6,9 +6,9 @@ import { type Equipo, Espera, Tarjeta, useApi } from '../../../componentes/panel
 
 function Todos() {
   const q = useSearchParams().get('q') ?? ''
-  const { datos, error } = useApi<Equipo[]>('/panel/equipos')
+  const { datos, error, recargar } = useApi<Equipo[]>('/panel/equipos')
   if (!datos) return <Espera error={error} />
-  return <Tarjeta titulo={`Inventario de extintores (${datos.length})`}><Inventario key={q} equipos={datos} conCliente busqueda={q} /></Tarjeta>
+  return <Tarjeta titulo={`Inventario de extintores (${datos.length})`}><Inventario key={q} equipos={datos} conCliente busqueda={q} alCambiar={recargar} /></Tarjeta>
 }
 
 export default function Equipos() {

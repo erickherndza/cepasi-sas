@@ -1,18 +1,20 @@
 'use client'
-import Link from 'next/link'
 import { useState } from 'react'
 import { Clases } from './clases'
+import { DetalleExtintor } from './detalle'
 import { type Equipo, ESTADOS, fecha } from './panel'
 
 const color = (e: Equipo) => e.estado === 'operativo' && !e.vencido ? 'bg-green-600'
   : e.estado === 'despachado' || e.estado === 'de_baja' ? 'bg-gray-500' : 'bg-orange-500'
 
-export function Plano({ nombre, ruta, equipos }: { nombre: string; ruta: string; equipos: Equipo[] }) {
+export function Plano({ nombre, ruta, equipos, alCambiar }: { nombre: string; ruta: string; equipos: Equipo[]; alCambiar: () => void }) {
+  const [abierto, setAbierto] = useState('')
   const [tipo, setTipo] = useState('')
   const [elegido, setElegido] = useState<Equipo>()
   const visibles = equipos.filter((e) => !tipo || e.articulo === tipo)
   return (
     <div className="space-y-3">
+      {abierto && <DetalleExtintor id={abierto} alCerrar={() => { setAbierto(''); setElegido(undefined) }} alCambiar={alCambiar} />}
       <div className="flex flex-wrap items-center gap-2">
         {['', ...new Set(equipos.map((e) => e.articulo))].map((t) => (
           <button key={t} type="button" aria-pressed={tipo === t} onClick={() => { setTipo(t); setElegido(undefined) }}
@@ -27,7 +29,7 @@ export function Plano({ nombre, ruta, equipos }: { nombre: string; ruta: string;
           <b>{elegido.numero}</b><span>{elegido.articulo}</span><Clases clases={elegido.datos.clases} />
           <span>{ESTADOS[elegido.estado ?? '']}{elegido.vencido && ' · vencido'}</span>
           <span>Próximo mantenimiento: {fecha(elegido.proximo)}</span>
-          <Link href={`/panel/equipos/${elegido.id}`} className="font-semibold underline">Ver historial</Link>
+          <button type="button" onClick={() => setAbierto(elegido.id)} className="font-semibold underline">Abrir detalle</button>
         </div>
       )}
       <div className="overflow-x-auto rounded-lg border border-gray-200">

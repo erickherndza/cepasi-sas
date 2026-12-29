@@ -1,0 +1,193 @@
+'use client'
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
+import { type Equipo, type Evento, dia, Espera, fecha, hora, situacion, useApi } from './panel'
+
+type Detalle = Equipo & { historial: Evento[]; tecnicos: { id: string; nombre: string }[] }
+type Enviar = (cuerpo: object) => Promise<boolean>
+
+const campo = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm'
+const MOTIVOS = ['Amago de incendio', 'Cortocircuito', 'Fuga o derrame inflamable', 'Simulacro o práctica', 'Descarga accidental', 'Otro']
+
+const Dato = ({ titulo, children }: { titulo: string; children: React.ReactNode }) =>
+  <div className="rounded-lg border border-gray-200 bg-slate-50 p-3"><dt className="text-xs text-gray-600">{titulo}</dt><dd className="font-semibold">{children}</dd></div>
+
+function Opciones({ nombre, valor, cambiar, opciones }: { nombre: string; valor: string; cambiar: (v: string) => void; opciones: [string, string][] }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {opciones.map(([v, t]) => (
+        <label key={v} className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${valor === v ? 'border-blue-600 bg-blue-50' : 'border-gray-300 bg-white'}`}>
+          <input type="radio" name={nombre} value={v} checked={valor === v} onChange={() => cambiar(v)} required />{t}
+        </label>
+      ))}
+    </div>
+  )
+}
+
+function Inspeccion({ e, enviar }: { e: Detalle; enviar: Enviar }) {
+  const hoy = dia(new Date())
+  const [ok, setOk] = useState(false)
+  const [cuando, setCuando] = useState(hoy)
+  const [tecnico, setTecnico] = useState('')
+  const [nota, setNota] = useState('')
+  const [id, setId] = useState(() => crypto.randomUUID())
+  const ultima = e.historial.find((v) => v.tipo === 'inspeccion' && !v.anulado)
+  const alDia = e.ultima_revision !== null && dia(e.ultima_revision).slice(0, 7) === hoy.slice(0, 7)
+  const mes = new Date(`${cuando || hoy}T12:00:00`).toLocaleDateString('es-DO', { month: 'long', year: 'numeric' })
+
+  return (
+    <form className="space-y-3 rounded-xl border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50 p-4"
+      onSubmit={async (ev) => {
+        ev.preventDefault()
+        // Hoy lleva la hora actual; un día anterior, el mediodía.
+        const ocurrido_en = cuando === hoy ? new Date().toISOString() : `${cuando}T12:00:00-04:00`
+        if (await enviar({ id, tipo: 'inspeccion', ocurrido_en, usuario_id: tecnico, nota })) { setOk(false); setNota(''); setId(crypto.randomUUID()) }
+      }}>
+      <div className="flex flex-wrap justify-between gap-2">
+        <h3 className="font-semibold">Control de inspección mensual</h3>
+        <p className="text-sm">Este mes: <b className={alDia ? 'text-green-700' : 'text-orange-700'}>{alDia ? 'Revisado' : 'Pendiente'}</b></p>
+      </div>
+      {e.estado !== 'operativo' ? <p className="text-sm">Solo se inspecciona un equipo instalado y operativo.</p> : (
+        <>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ok} onChange={(ev) => setOk(ev.target.checked)} required /> Inspección mensual OK ({mes})</label>
+          <div className="grid gap-3 sm:grid-cols-[auto_1fr_2fr]">
+            <label className="text-sm">Fecha<input type="date" value={cuando} max={hoy} onChange={(ev) => setCuando(ev.target.value)} required className={campo} /></label>
+            <label className="text-sm">Técnico
+              <select value={tecnico} onChange={(ev) => setTecnico(ev.target.value)} required className={campo}>
+                <option value="">Elegir…</option>
+                {e.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+              </select>
+            </label>
+            <label className="text-sm">Observaciones de rutina<input value={nota} onChange={(ev) => setNota(ev.target.value)} maxLength={1000} className={campo} /></label>
+          </div>
+          <button className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-100">Guardar inspección mensual OK</button>
+        </>
+      )}
+      <p className="text-sm text-gray-600">Última inspección: {ultima ? fecha(dia(ultima.ocurrido_en)) : 'sin registro'}. No mueve la fecha del mantenimiento.</p>
+    </form>
+  )
+}
+
+function Uso({ e, enviar }: { e: Detalle; enviar: Enviar }) {
+  const [cuando, setCuando] = useState('')
+  const [tecnico, setTecnico] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [efectivo, setEfectivo] = useState('')
+  const [desperfecto, setDesperfecto] = useState('')
+  const [detalle, setDetalle] = useState('')
+  const [confirmo, setConfirmo] = useState(false)
+  const [id] = useState(() => crypto.randomUUID())
+
+  if (e.estado !== 'operativo' && e.estado !== 'con_falla') return <p className="rounded-lg bg-slate-100 p-3 text-sm">No se puede registrar un uso con el equipo en este estado.</p>
+  return (
+    <form className="space-y-3 rounded-xl border border-gray-200 bg-slate-50 p-4" onSubmit={async (ev) => {
+      ev.preventDefault()
+      await enviar({ id, tipo: 'uso', ocurrido_en: new Date(cuando).toISOString(), usuario_id: tecnico, nota: desperfecto === 'si' ? detalle : '',
+        datos: { motivo, efectivo, desperfecto: desperfecto === 'si' } })
+    }}>
+      <h3 className="font-semibold">Registrar evento de uso</h3>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="text-sm">Fecha y hora del uso<input type="datetime-local" value={cuando} onChange={(ev) => setCuando(ev.target.value)} required className={campo} /></label>
+        <label className="text-sm">Motivo o causa
+          <select value={motivo} onChange={(ev) => setMotivo(ev.target.value)} required className={campo}>
+            <option value="">Elegir…</option>
+            {MOTIVOS.map((m) => <option key={m}>{m}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">Registrado por
+          <select value={tecnico} onChange={(ev) => setTecnico(ev.target.value)} required className={campo}>
+            <option value="">Elegir…</option>
+            {e.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <fieldset><legend className="mb-1 text-sm">¿Fue efectivo?</legend><Opciones nombre="efectivo" valor={efectivo} cambiar={setEfectivo} opciones={[['si', 'Sí'], ['no', 'No'], ['parcial', 'Parcial']]} /></fieldset>
+        <fieldset><legend className="mb-1 text-sm">¿Tuvo algún desperfecto?</legend><Opciones nombre="desperfecto" valor={desperfecto} cambiar={setDesperfecto} opciones={[['si', 'Sí'], ['no', 'No']]} /></fieldset>
+      </div>
+      {desperfecto === 'si' && <label className="block text-sm">Fallas o anomalías (válvula, manómetro, manguera…)
+        <textarea value={detalle} onChange={(ev) => setDetalle(ev.target.value)} required maxLength={1000} className={campo} /></label>}
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={confirmo} onChange={(ev) => setConfirmo(ev.target.checked)} required />
+        Confirmo el uso: el equipo pasa a NO OPERATIVO hasta su recarga. No se borra; un error se anula.</label>
+      <button className="rounded-lg bg-red-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-800">⚠ Registrar uso y marcar para recarga</button>
+    </form>
+  )
+}
+
+export function DetalleExtintor({ id, alCerrar, alCambiar }: { id: string; alCerrar: () => void; alCambiar: () => void }) {
+  const ventana = useRef<HTMLDialogElement>(null)
+  const { datos: e, error, recargar } = useApi<Detalle>(`/panel/equipos/${id}`)
+  const [aviso, setAviso] = useState<[boolean, string]>()
+  useEffect(() => { ventana.current?.showModal() }, [])
+
+  const enviar: Enviar = async (cuerpo) => {
+    setAviso([true, 'Guardando…'])
+    const r = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/panel/equipos/${id}/eventos`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(15_000),
+    }).catch(() => null)
+    if (!r?.ok) {
+      const motivo = r ? (await r.json().catch(() => ({}))).error : 'No hay conexión con la API.'
+      setAviso([false, `No se guardó. ${motivo ?? ''}`])
+      return false
+    }
+    setAviso([true, 'Registro guardado en el historial.'])
+    recargar(); alCambiar()
+    return true
+  }
+
+  const [estado, color] = e ? situacion(e) : ['', '']
+  const instalado = e && [...e.historial].reverse().find((v) => v.tipo === 'instalacion' && !v.anulado)
+  return (
+    <dialog ref={ventana} onClose={alCerrar} aria-label="Detalle del extintor"
+      className="m-auto max-h-[92vh] w-[min(64rem,95vw)] rounded-xl p-0 text-left text-base whitespace-normal text-gray-900 shadow-2xl backdrop:bg-black/40">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-5 py-3">
+        <h2 className="text-lg font-bold">
+          {e ? `Detalle de extintor: ${e.numero} (${[e.articulo, e.datos.marca].filter(Boolean).join(' · ')})` : 'Detalle de extintor'}{' '}
+          {e && <span className={`rounded-full px-3 py-1 text-sm ${color}`}>{estado}</span>}
+        </h2>
+        <button type="button" onClick={() => ventana.current?.close()} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100">✕ Cerrar</button>
+      </div>
+      {!e ? <div className="p-5"><Espera error={error} /></div> : (
+        <div className="space-y-5 p-5">
+          {aviso && <p role="status" className={`rounded-lg p-3 text-sm font-medium ${aviso[0] ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-900'}`}>{aviso[1]}</p>}
+          <section className="space-y-3">
+            <h3 className="text-lg font-semibold">Información del equipo</h3>
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Dato titulo="Número de equipo">{e.numero}</Dato>
+              <Dato titulo="Agente">{e.datos.agente ?? '—'}</Dato>
+              <Dato titulo="Tipo de equipo">{e.articulo}</Dato>
+              <Dato titulo="Marca">{e.datos.marca ?? '—'}</Dato>
+            </dl>
+            <dl className="grid gap-3 lg:grid-cols-3">
+              <Dato titulo="Fecha de instalación">{instalado ? fecha(dia(instalado.ocurrido_en)) : '—'}{' '}
+                {e.codigo && <Link href={`/e/${e.codigo}`} className="text-blue-700 underline">(ficha pública)</Link>}</Dato>
+              <Dato titulo="Sede y ubicación">{[e.empresa, e.planta, e.ubicacion].filter(Boolean).join(' · ') || '—'}</Dato>
+              <Dato titulo="Última revisión | Próximo mantenimiento">{e.ultima_revision ? fecha(dia(e.ultima_revision)) : '—'} | {fecha(e.proximo)}</Dato>
+            </dl>
+          </section>
+          <Inspeccion e={e} enviar={enviar} />
+          <section className="space-y-3">
+            <h3 className="text-lg font-semibold">Registro de uso (descarga)</h3>
+            <div className="rounded-xl border border-amber-300 border-l-4 border-l-red-600 bg-amber-50 p-4 text-sm">
+              <p className="font-bold text-red-700">⚠ Después de cualquier descarga, aunque sea parcial</p>
+              <p>El extintor queda <b>NO OPERATIVO</b> y debe retirarse para recarga. Los desechables se reemplazan.</p>
+            </div>
+            <Uso e={e} enviar={enviar} />
+          </section>
+          <section>
+            <h3 className="mb-2 text-lg font-semibold">Historial</h3>
+            <ul className="divide-y divide-gray-100 text-sm">
+              {e.historial.slice(0, 6).map((v) => (
+                <li key={v.id} className={`py-1.5 ${v.anulado ? 'text-gray-500 line-through' : ''}`}>
+                  <b>{{ despacho: 'Despacho', instalacion: 'Instalación', inspeccion: 'Inspección', uso: 'Uso', falla: 'Falla', retiro: 'Retiro', recarga: 'Recarga', mantenimiento: 'Mantenimiento', baja: 'Baja', anulacion: 'Anulación' }[v.tipo]}</b>
+                  {' · '}{hora(v.ocurrido_en)} · {v.tecnico}{v.datos.motivo && ` · ${v.datos.motivo}`}{v.nota && ` · ${v.nota}`}
+                </li>
+              ))}
+            </ul>
+            <Link href={`/panel/equipos/${e.id}`} className="text-sm underline">Ver todo el historial</Link>
+          </section>
+        </div>
+      )}
+    </dialog>
+  )
+}
