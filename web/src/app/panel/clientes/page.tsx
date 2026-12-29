@@ -11,7 +11,10 @@ export default function Clientes() {
   return (
     <>
       <Migas ruta={[['Clientes']]} />
-      <h1 className="text-2xl font-bold">Clientes</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Clientes</h1>
+        <Link href="/panel/clientes/nuevo" className="rounded-lg bg-[#6b2a70] px-4 py-2 text-sm font-semibold text-white hover:bg-[#54205a]">＋ Nuevo cliente</Link>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {datos.map((c) => (
           <Link key={c.id} href={`/panel/clientes/${c.id}`} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:shadow">

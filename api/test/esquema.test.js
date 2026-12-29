@@ -421,3 +421,26 @@ test('un incidente reportado crea una alerta urgente que sale de primera', { ski
   const [primera] = (await app.inject('/panel/resumen')).json().alertas_abiertas
   assert.deepEqual([primera.tipo, primera.urgente, primera.equipo_id], ['reporte', true, o.equipo])
 })
+
+test('alta de clientes: revisa sin escribir, no duplica ni pisa, y la llave de API es de una organización', { skip: omitir }, async () => {
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: A.org }) })
+  const importar = async (clientes, simular) => (await app.inject({ method: 'POST', url: '/panel/clientes/importar', payload: { clientes, simular } })).json()
+  const cuantos = async (o) => (await sql(o, 'SELECT count(*)::int AS n FROM empresa'))[0].n
+  const antes = await cuantos(A)
+  const filas = [{ nombre: 'Nueva SRL', sede: 'Norte', contacto_nombre: 'Persona' }, { nombre: 'nueva srl', sede: 'Sur' }, { nombre: '' }, { nombre: 'Otra', correo: 'mal' }]
+  assert.deepEqual((await importar(filas, true)).map((r) => r.estado), ['nuevo', 'sede', 'error', 'error'])
+  assert.equal(await cuantos(A), antes)
+  await importar(filas, false)
+  assert.equal(await cuantos(A), antes + 1)
+  assert.deepEqual((await importar(filas, false)).map((r) => r.estado), ['repetido', 'repetido', 'error', 'error'])
+
+  const llave = (await app.inject({ method: 'POST', url: '/panel/integracion', payload: { revocar: false } })).json().clave
+  const enviar = (clave) => app.inject({ method: 'POST', url: '/integracion/clientes', headers: { 'x-clave': clave }, payload: { clientes: [{ nombre: 'Por API' }] } })
+  const deB = await cuantos(B)
+  assert.equal((await enviar(llave)).statusCode, 200)
+  assert.equal((await enviar('cep_falsa')).statusCode, 401)
+  assert.equal(await cuantos(A), antes + 2)
+  assert.equal(await cuantos(B), deB)
+  await app.inject({ method: 'POST', url: '/panel/integracion', payload: { revocar: true } })
+  assert.equal((await enviar(llave)).statusCode, 401)
+})
