@@ -273,7 +273,7 @@ export default function Codigos() {
   const [local, setLocal] = useState(false)
   const [favorita, setFavorita] = useState(false)
   useEffect(() => {
-    setLocal(['localhost', '127.0.0.1'].includes(window.location.hostname))
+    setLocal(/^(localhost|127\.0\.0\.1)$|\.trycloudflare\.com$/.test(window.location.hostname))
     setFavorita(localStorage.getItem('favorita:/panel/codigos') === 'si')
   }, [])
 
@@ -318,7 +318,7 @@ export default function Codigos() {
         </div>
       </header>
       {local && <p className="rounded-lg bg-orange-100 p-3 text-sm text-orange-900">
-        Solo de prueba: estos QR apuntan a esta computadora. No imprima tarjetas definitivas hasta tener el dominio.
+        Solo de prueba: estos QR apuntan a una dirección temporal. No imprima tarjetas definitivas hasta tener el dominio.
       </p>}
       {!datos ? <Espera error={error} /> : (
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

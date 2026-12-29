@@ -12,7 +12,7 @@ function Hoja() {
   const [local, setLocal] = useState(false)
 
   useEffect(() => {
-    setLocal(['localhost', '127.0.0.1'].includes(window.location.hostname))
+    setLocal(/^(localhost|127\.0\.0\.1)$|\.trycloudflare\.com$/.test(window.location.hostname))
     const validas = pedido.split(',').map((p) => p.split(':')).filter(([c, n]) => /^[A-Z0-9]{8,16}$/.test(c) && n)
     // El QR contiene solo el enlace con el código.
     Promise.all(validas.map(async ([codigo, numero]) => ({ codigo, numero,
@@ -28,7 +28,7 @@ function Hoja() {
         <button type="button" onClick={() => window.print()} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-sm font-medium text-white">Imprimir</button>
       </div>
       {local && <p className="rounded-lg bg-orange-100 p-3 text-sm text-orange-900 print:hidden">
-        Solo de prueba: estos QR apuntan a esta computadora. No imprima tarjetas definitivas hasta tener el dominio.
+        Solo de prueba: estos QR apuntan a una dirección temporal. No imprima tarjetas definitivas hasta tener el dominio.
       </p>}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5 print:grid-cols-3">
         {lista.map((e) => (

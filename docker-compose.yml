@@ -74,6 +74,35 @@ services:
       interval: 5s
       retries: 40
 
+  # Demostración por un enlace temporal (perfil "publico"): web compilada y una puerta con contraseña.
+  web_publico:
+    <<: *node
+    profiles: [publico]
+    command: sh -c "npm run build -w web && npm run start -w web"
+    environment:
+      NEXT_PUBLIC_API_URL: /api
+    volumes:
+      - ./web/src:/app/web/src:ro
+      - ./web/public:/app/web/public:ro
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 5s
+      retries: 60
+
+  publico:
+    <<: *node
+    profiles: [publico]
+    command: node /app/publico.mjs
+    environment:
+      CLAVE_DEMO: ${CLAVE_DEMO:-}
+    ports: ["127.0.0.1:3100:3100"]
+    volumes:
+      - ./docker/publico.mjs:/app/publico.mjs:ro
+    depends_on:
+      web_publico: { condition: service_healthy }
+
   # npm run pruebas: migra la base de pruebas y corre todo contra ella.
   pruebas:
     <<: *node
