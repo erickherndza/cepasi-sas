@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { Espera, hora, Tarjeta, useApi } from '../../../componentes/panel'
 import { Migas } from '../../../componentes/migas'
 
-type Reporte = { id: string; origen: string; mensaje: string; estado: string; creado_en: string; equipo_id: string | null; numero: string | null; contacto: string | null }
+type Reporte = { id: string; origen: string; mensaje: string; estado: string; creado_en: string; equipo_id: string | null; numero: string | null; contacto: string | null; ocurrido_en: string | null }
 const ESTADO: Record<string, string> = { por_confirmar: 'Por confirmar', confirmado: 'Confirmado', descartado: 'Descartado' }
 
 export default function Reportes() {
@@ -27,7 +27,7 @@ export default function Reportes() {
                 <p className="font-medium">{r.mensaje}</p>
                 <p className="text-sm text-gray-600">
                   {r.equipo_id ? <Link href={`/panel/equipos/${r.equipo_id}`} className="underline">{r.numero}</Link> : 'Sin equipo identificado'}
-                  {r.contacto && ` • ${r.contacto}`}{' • '}{r.origen === 'qr' ? 'Por QR' : 'Por correo'} • {hora(r.creado_en)} • {ESTADO[r.estado]}
+                  {r.contacto && ` • ${r.contacto}`}{' • '}{r.origen === 'qr' ? 'Por QR' : 'Por correo'} • {r.ocurrido_en && `Pasó: ${hora(r.ocurrido_en)} • `}Reportado: {hora(r.creado_en)} • {ESTADO[r.estado]}
                 </p>
                 {r.estado === 'por_confirmar' && (
                   <div className="mt-2 flex gap-2">

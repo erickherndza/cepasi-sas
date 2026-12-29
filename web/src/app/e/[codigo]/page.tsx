@@ -90,10 +90,15 @@ function Contenido({ f }: { f: Ficha }) {
 const campo = 'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm'
 const INCIDENTES = [['uso', 'Se usó'], ['averia', 'Está averiado'], ['falta', 'No está en su sitio'], ['otro', 'Otro']]
 
+/** La hora del teléfono en el formato del campo de fecha y hora. */
+const ahora = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+
 /** Aviso sin sesión: no cambia el estado; Cepasi lo confirma. */
 function Reportar({ codigo }: { codigo: string }) {
   const [tipo, setTipo] = useState('')
   const [mensaje, setMensaje] = useState('')
+  const [cuando, setCuando] = useState('')
+  useEffect(() => setCuando(ahora()), [])
   const [contacto, setContacto] = useState('')
   const [aviso, setAviso] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -104,13 +109,13 @@ function Reportar({ codigo }: { codigo: string }) {
     setEnviando(true)
     const r = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/ficha/${encodeURIComponent(codigo)}/reporte`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({ id, tipo, mensaje, contacto }),
+      body: JSON.stringify({ id, tipo, mensaje, contacto, ocurrido_en: new Date(cuando).toISOString() }),
     }).catch(() => null)
     setEnviando(false)
     if (r?.status === 409) return setAviso('NO se registró: este equipo ya tiene varios reportes pendientes. Llame a Cepasi.')
     if (!r?.ok) return setAviso(r?.status === 429 ? 'Demasiados envíos. Espere un minuto.' : 'No se envió. Revise la señal e intente de nuevo.')
     setAviso('Reporte enviado. Cepasi lo revisará.')
-    setTipo(''); setMensaje(''); setContacto(''); setId(crypto.randomUUID())
+    setTipo(''); setMensaje(''); setContacto(''); setCuando(ahora()); setId(crypto.randomUUID())
   }
 
   return (
@@ -125,6 +130,8 @@ function Reportar({ codigo }: { codigo: string }) {
           </label>
         ))}
       </fieldset>
+      <label className="block text-sm">Fecha y hora en que pasó
+        <input type="datetime-local" value={cuando} max={ahora()} onChange={(e) => setCuando(e.target.value)} required className={campo} /></label>
       <label className="block text-sm">Detalle<textarea value={mensaje} onChange={(e) => setMensaje(e.target.value)} required={tipo === 'otro'} maxLength={1000} rows={3} className={campo} /></label>
       <label className="block text-sm">Su nombre o teléfono (opcional)<input value={contacto} onChange={(e) => setContacto(e.target.value)} maxLength={200} className={campo} /></label>
       <button disabled={enviando} className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{enviando ? 'Enviando…' : 'Enviar reporte'}</button>

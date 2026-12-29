@@ -49,14 +49,15 @@ export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alR
   app.post('/ficha/:codigo/reporte', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', additionalProperties: false, required: ['id', 'tipo', 'mensaje'], properties: {
       id: { type: 'string', format: 'uuid' }, tipo: { enum: Object.keys(INCIDENTES) },
-      mensaje: { type: 'string', maxLength: 1000 }, contacto: { type: 'string', maxLength: 200 },
+      ocurrido_en: { type: 'string', format: 'date-time' }, mensaje: { type: 'string', maxLength: 1000 }, contacto: { type: 'string', maxLength: 200 },
     } } },
   }, async (peticion, respuesta) => {
     const codigo = peticion.params.codigo.toUpperCase()
-    const { id, tipo, mensaje, contacto } = peticion.body
+    const { id, tipo, mensaje, contacto, ocurrido_en: cuando } = peticion.body
+    if (cuando && Date.parse(cuando) > Date.now() + 5 * 60_000) return respuesta.code(400).send({ error: 'La fecha no puede ser futura' })
     const texto = [INCIDENTES[tipo], mensaje.trim()].filter(Boolean).join(': ')
     const { rows } = /^[A-Z0-9]{8,16}$/.test(codigo)
-      ? await pool.query('SELECT reportar_publico($1, $2, $3, $4) AS ok', [codigo, texto, contacto?.trim() || null, `qr-${id}`])
+      ? await pool.query('SELECT reportar_publico($1, $2, $3, $4, $5) AS ok', [codigo, texto, contacto?.trim() || null, `qr-${id}`, cuando ?? null])
       : { rows: [] }
     if (rows[0]?.ok === null) return respuesta.code(409).send({ error: 'Este equipo ya tiene varios reportes pendientes' })
     if (!rows[0]?.ok) return respuesta.code(404).send({ error: 'Código no encontrado' })

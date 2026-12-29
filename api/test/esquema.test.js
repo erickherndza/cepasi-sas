@@ -398,3 +398,14 @@ test('incidentes: todo reporte queda en la ficha, no se reescribe y ninguno se p
   await assert.rejects(sql(A, "UPDATE reporte SET mensaje = 'otro' WHERE equipo_id = $1", [id]), /permission denied/)
   await assert.rejects(sql(A, 'DELETE FROM reporte WHERE equipo_id = $1', [id]), /permission denied/)
 })
+
+test('el reporte guarda cuándo pasó y no acepta una fecha futura', { skip: omitir }, async () => {
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: B.org }) })
+  const enviar = (ocurrido_en, mensaje) => app.inject({ method: 'POST', url: `/ficha/${B.codigo}/reporte`,
+    payload: { id: randomUUID(), tipo: 'otro', mensaje, ocurrido_en } })
+  assert.equal((await enviar('2026-03-05T14:30:00.000Z', 'con fecha')).statusCode, 200)
+  assert.equal((await enviar(new Date(Date.now() + 3_600_000).toISOString(), 'futuro')).statusCode, 400)
+  const lista = (await app.inject('/panel/reportes')).json()
+  assert.equal(lista.find((r) => r.mensaje === 'Otro incidente: con fecha').ocurrido_en, '2026-03-05T14:30:00.000Z')
+  assert.ok(!lista.some((r) => r.mensaje === 'Otro incidente: futuro'))
+})

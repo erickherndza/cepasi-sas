@@ -224,7 +224,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
       historial: await filas(`${EVENTOS} WHERE v.equipo_id = $1 ORDER BY v.ocurrido_en DESC`, [id]),
       tecnicos: await filas('SELECT id, nombre FROM usuario WHERE activo ORDER BY nombre'),
       ...(await prestamoDe(filas, equipo)),
-      reportes: await filas(`SELECT id, origen, mensaje, contacto, estado, creado_en FROM reporte
+      reportes: await filas(`SELECT id, origen, mensaje, contacto, estado, creado_en, ocurrido_en FROM reporte
         WHERE equipo_id = $1 ORDER BY creado_en DESC LIMIT 200`, [id]),
     }
   })
@@ -335,7 +335,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     return { ok: true }
   })
 
-  ruta('/panel/reportes', (filas) => filas(`SELECT r.id, r.origen, r.mensaje, r.contacto, r.estado, r.creado_en,
+  ruta('/panel/reportes', (filas) => filas(`SELECT r.id, r.origen, r.mensaje, r.contacto, r.estado, r.creado_en, r.ocurrido_en,
       q.id AS equipo_id, q.numero
     FROM reporte r LEFT JOIN equipo q ON q.id = r.equipo_id ORDER BY r.creado_en DESC LIMIT 200`))
 }

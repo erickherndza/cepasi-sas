@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { type Equipo, type Evento, dia, Espera, EVENTOS, fecha, hora, situacion, useApi } from './panel'
 
 type Otro = { id: string; numero: string; articulo?: string }
-type Reporte = { id: string; origen: string; mensaje: string; contacto: string | null; estado: string; creado_en: string }
+type Reporte = { id: string; origen: string; mensaje: string; contacto: string | null; estado: string; creado_en: string; ocurrido_en: string | null }
 type Detalle = Equipo & { reportes: Reporte[]; historial: Evento[]; tecnicos: { id: string; nombre: string }[]; dejado: Otro | null; sustituye: Otro | null; libres: Otro[] }
 type Enviar = (cuerpo: object, accion?: 'eventos' | 'retiro' | 'devolucion') => Promise<boolean>
 
@@ -185,9 +185,9 @@ const RESUELTO: Record<string, string> = { por_confirmar: 'Por confirmar', confi
 /** Todo lo que se reportó o pasó con este equipo. Nada se borra. */
 function Incidentes({ e, resolver }: { e: Detalle; resolver: (id: string, estado: 'confirmado' | 'descartado') => void }) {
   const lista = [
-    ...e.reportes.map((r) => ({ id: r.id, cuando: r.creado_en, texto: r.mensaje, pendiente: r.estado === 'por_confirmar',
+    ...e.reportes.map((r) => ({ id: r.id, cuando: r.ocurrido_en ?? r.creado_en, recibido: r.ocurrido_en ? r.creado_en : null, texto: r.mensaje, pendiente: r.estado === 'por_confirmar',
       quien: `Reportado ${r.origen === 'qr' ? 'por QR' : 'por correo'}${r.contacto ? ` por ${r.contacto}` : ' sin nombre'}`, estado: RESUELTO[r.estado] })),
-    ...e.historial.filter((v) => v.tipo === 'uso' || v.tipo === 'falla').map((v) => ({ id: v.id, cuando: v.ocurrido_en, pendiente: false,
+    ...e.historial.filter((v) => v.tipo === 'uso' || v.tipo === 'falla').map((v) => ({ id: v.id, cuando: v.ocurrido_en, recibido: null, pendiente: false,
       texto: [EVENTOS[v.tipo], v.datos.motivo, v.nota].filter(Boolean).join(': '), quien: `Registrado por ${v.tecnico}`, estado: v.anulado ? 'Anulado' : 'Registrado' })),
   ].sort((a, b) => Date.parse(b.cuando) - Date.parse(a.cuando))
   return (
@@ -198,7 +198,7 @@ function Incidentes({ e, resolver }: { e: Detalle; resolver: (id: string, estado
         {lista.map((i) => (
           <li key={i.id} className={`rounded-lg border p-3 text-sm ${i.pendiente ? 'border-amber-300 bg-amber-50' : 'border-gray-200'}`}>
             <p className="break-words font-semibold">{i.texto}</p>
-            <p className="break-words text-gray-600">{hora(i.cuando)} · {i.quien} · {i.estado}</p>
+            <p className="break-words text-gray-600">Fecha del incidente: {hora(i.cuando)}{i.recibido && ` · Reportado: ${hora(i.recibido)}`} · {i.quien} · {i.estado}</p>
             {i.pendiente && (
               <div className="mt-2 flex gap-2">
                 <button type="button" onClick={() => resolver(i.id, 'confirmado')} className="rounded-lg bg-[#6b2a70] px-3 py-1 font-medium text-white">Confirmar</button>
