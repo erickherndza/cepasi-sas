@@ -48,10 +48,15 @@ const EVENTOS = `SELECT v.id, v.tipo, v.ocurrido_en, v.nota, q.id AS equipo_id, 
   JOIN usuario u ON u.id = v.usuario_id
   LEFT JOIN planta p ON p.id = v.planta_id`
 
-export function rutasPanel(app, { pool, sesion }) {
+export function rutasPanel(app, { pool, sesion, origenes = [] }) {
   const exigirSesion = async (peticion, respuesta) => {
     peticion.sesion = await sesion?.(peticion)
     if (!peticion.sesion) return respuesta.code(401).send({ error: 'Inicie sesión' })
+    // Una escritura enviada por otra página web se rechaza aunque traiga sesión.
+    const { origin } = peticion.headers
+    if (peticion.method === 'POST' && origin && !origenes.includes(origin)) {
+      return respuesta.code(403).send({ error: 'Origen no permitido' })
+    }
   }
   const ruta = (url, consultar) => app.get(url, { onRequest: exigirSesion }, (peticion, respuesta) =>
     conOrganizacion(pool, peticion.sesion.organizacionId, (c) =>
@@ -72,15 +77,33 @@ export function rutasPanel(app, { pool, sesion }) {
     const { id } = peticion.params
     const [cliente] = UUID.test(id) ? await filas(`${CLIENTES} WHERE e.id = $1 GROUP BY e.id`, [id]) : []
     if (!cliente) return respuesta.code(404).send({ error: 'Cliente no encontrado' })
-    const [perfil] = await filas('SELECT direccion, telefono, correo, logo_ruta FROM empresa WHERE id = $1', [id])
+    const [perfil] = await filas('SELECT direccion, telefono, correo, logo_ruta, rnc FROM empresa WHERE id = $1', [id])
     return {
       ...cliente, ...perfil,
       contactos: await filas(`SELECT id, superior_id, nombre, cargo, correo, telefono, enlace
         FROM contacto WHERE empresa_id = $1 AND activo ORDER BY orden, nombre`, [id]),
+      sedes: await filas(`SELECT p.id, p.nombre, p.latitud::float, p.longitud::float, count(q.id)::int AS equipos
+        FROM planta p LEFT JOIN equipo q ON q.planta_id = p.id
+        WHERE p.empresa_id = $1 GROUP BY p.id ORDER BY count(q.id) DESC, p.nombre`, [id]),
+      historial: await filas(`${EVENTOS} WHERE q.planta_id IN (SELECT id FROM planta WHERE empresa_id = $1)
+        ORDER BY v.ocurrido_en DESC LIMIT 100`, [id]),
       planos: await filas(`SELECT l.id, l.nombre, l.ruta, p.nombre AS planta FROM plano l
         JOIN planta p ON p.id = l.planta_id WHERE p.empresa_id = $1 ORDER BY p.nombre, l.nombre`, [id]),
       lista: await filas(`${EQUIPOS} WHERE e.id = $1 ORDER BY p.nombre, q.numero LIMIT 2000`, [id]),
     }
+  })
+
+  app.post('/panel/plantas/:id/ubicacion', {
+    onRequest: exigirSesion,
+    schema: { body: { type: 'object', additionalProperties: false, required: ['latitud', 'longitud'],
+      properties: { latitud: { type: 'number', minimum: -90, maximum: 90 }, longitud: { type: 'number', minimum: -180, maximum: 180 } } } },
+  }, async (peticion, respuesta) => {
+    const { id } = peticion.params
+    const { latitud, longitud } = peticion.body
+    const filas = UUID.test(id) ? await conOrganizacion(pool, peticion.sesion.organizacionId, async (c) =>
+      (await c.query('UPDATE planta SET latitud = $2, longitud = $3 WHERE id = $1 RETURNING id', [id, latitud, longitud])).rows) : []
+    if (!filas.length) return respuesta.code(404).send({ error: 'Sede no encontrada' })
+    return { ok: true }
   })
 
   ruta('/panel/equipos', (filas) => filas(`${EQUIPOS} ORDER BY q.numero LIMIT 2000`))

@@ -43,7 +43,7 @@ export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alR
       return rows[0]
     })
 
-  rutasPanel(app, { pool, sesion })
+  rutasPanel(app, { pool, sesion, origenes })
 
   return app
 }

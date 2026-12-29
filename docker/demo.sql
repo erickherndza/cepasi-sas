@@ -51,6 +51,8 @@ UPDATE empresa SET
   logo_ruta = '/demo/logo-cliente-' || right(nombre, 1) || '.svg'
  WHERE organizacion_id = org_actual();
 
+UPDATE empresa SET rnc = '000-0000' || right(nombre, 1) || '-0' WHERE organizacion_id = org_actual();
+
 -- Organigrama ficticio: cliente, orden, clave, superior, cargo, nombre, es el enlace.
 INSERT INTO contacto (id, organizacion_id, empresa_id, superior_id, nombre, cargo, correo, telefono, enlace, orden)
  SELECT md5('p' || c || clave)::uuid, org_actual(), md5('c' || c)::uuid, md5('p' || c || jefe)::uuid,
@@ -229,5 +231,9 @@ INSERT INTO evento (id, organizacion_id, equipo_id, tipo, ocurrido_en, usuario_i
 INSERT INTO reporte (organizacion_id, equipo_id, origen, mensaje, mensaje_id)
  VALUES (org_actual(), md5('eq1')::uuid, 'correo', 'El sello está roto.', 'demo-1')
  ON CONFLICT (organizacion_id, mensaje_id) DO NOTHING;
+-- Ubicaciones de ejemplo en Santo Domingo. No pisa las que se hayan fijado a mano.
+UPDATE planta p SET latitud = 18.47 + s.n * 0.004, longitud = -69.94 + s.n * 0.005
+ FROM (SELECT id, row_number() OVER (ORDER BY nombre) AS n FROM planta WHERE organizacion_id = org_actual()) s
+ WHERE p.id = s.id AND p.latitud IS NULL;
 SELECT revisar_vencimientos((now() AT TIME ZONE 'America/Santo_Domingo')::date);
 COMMIT;

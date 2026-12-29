@@ -12,7 +12,7 @@ export type Evento = {
   equipo_id: string; numero: string; tecnico: string; planta: string | null
 }
 export type Equipo = {
-  id: string; numero: string; articulo: string; datos: { clases?: string[] }; estado: string | null; proximo: string | null
+  id: string; numero: string; articulo: string; datos: { clases?: string[]; agente?: string }; estado: string | null; proximo: string | null
   vencido: boolean; planta: string | null; empresa: string | null; codigo: string | null
   plano_id: string | null; pos_x: number | null; pos_y: number | null
 }

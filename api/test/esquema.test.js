@@ -203,3 +203,16 @@ test('organigrama: un solo enlace, jefe de la misma empresa y sin verlo otra org
   await assert.rejects(crear(otra, jefe, false), /foreign key/)
   assert.deepEqual(await sql(B, 'SELECT id FROM contacto'), [])
 })
+
+test('la ubicación de una sede: solo la propia, con datos válidos y desde un origen permitido', { skip: omitir }, async () => {
+  const app = await crearApp({ pool, origenes: ['http://localhost:3000'], sesion: async () => ({ organizacionId: A.org }) })
+  const guardar = async (planta, payload, origin = 'http://localhost:3000') => (await app.inject(
+    { method: 'POST', url: `/panel/plantas/${planta}/ubicacion`, payload, headers: { origin } })).statusCode
+  const punto = { latitud: 18.4719, longitud: -69.9312 }
+  assert.equal(await guardar(A.planta, punto), 200)
+  assert.equal(await guardar(B.planta, punto), 404)
+  assert.equal(await guardar(A.planta, { latitud: 95, longitud: 0 }), 400)
+  assert.equal(await guardar(A.planta, punto, 'http://atacante.ejemplo.com'), 403)
+  assert.deepEqual(await sql(A, 'SELECT latitud::float, longitud::float FROM planta WHERE id = $1', [A.planta]), [punto])
+  assert.deepEqual(await sql(B, 'SELECT latitud FROM planta WHERE id = $1', [B.planta]), [{ latitud: null }])
+})
