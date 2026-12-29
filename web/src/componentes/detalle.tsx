@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
-import { type Equipo, type Evento, dia, Espera, fecha, hora, situacion, useApi } from './panel'
+import { type Equipo, type Evento, dia, Espera, EVENTOS, fecha, hora, situacion, useApi } from './panel'
 
 type Detalle = Equipo & { historial: Evento[]; tecnicos: { id: string; nombre: string }[] }
 type Enviar = (cuerpo: object) => Promise<boolean>
@@ -9,7 +9,7 @@ type Enviar = (cuerpo: object) => Promise<boolean>
 const campo = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm'
 const MOTIVOS = ['Amago de incendio', 'Cortocircuito', 'Fuga o derrame inflamable', 'Simulacro o práctica', 'Descarga accidental', 'Otro']
 
-const Dato = ({ titulo, children }: { titulo: string; children: React.ReactNode }) =>
+export const Dato = ({ titulo, children }: { titulo: string; children: React.ReactNode }) =>
   <div className="rounded-lg border border-gray-200 bg-slate-50 p-3"><dt className="text-xs text-gray-600">{titulo}</dt><dd className="font-semibold">{children}</dd></div>
 
 function Opciones({ nombre, valor, cambiar, opciones }: { nombre: string; valor: string; cambiar: (v: string) => void; opciones: [string, string][] }) {
@@ -31,40 +31,43 @@ function Inspeccion({ e, enviar }: { e: Detalle; enviar: Enviar }) {
   const [tecnico, setTecnico] = useState('')
   const [nota, setNota] = useState('')
   const [id, setId] = useState(() => crypto.randomUUID())
-  const ultima = e.historial.find((v) => v.tipo === 'inspeccion' && !v.anulado)
-  const alDia = e.ultima_revision !== null && dia(e.ultima_revision).slice(0, 7) === hoy.slice(0, 7)
+  const mal = e.inspeccion_pendiente || e.vencido
   const mes = new Date(`${cuando || hoy}T12:00:00`).toLocaleDateString('es-DO', { month: 'long', year: 'numeric' })
 
   return (
-    <form className="space-y-3 rounded-xl border border-blue-200 border-l-4 border-l-blue-600 bg-blue-50 p-4"
-      onSubmit={async (ev) => {
-        ev.preventDefault()
-        // Hoy lleva la hora actual; un día anterior, el mediodía.
-        const ocurrido_en = cuando === hoy ? new Date().toISOString() : `${cuando}T12:00:00-04:00`
-        if (await enviar({ id, tipo: 'inspeccion', ocurrido_en, usuario_id: tecnico, nota })) { setOk(false); setNota(''); setId(crypto.randomUUID()) }
-      }}>
-      <div className="flex flex-wrap justify-between gap-2">
-        <h3 className="font-semibold">Control de inspección mensual</h3>
-        <p className="text-sm">Este mes: <b className={alDia ? 'text-green-700' : 'text-orange-700'}>{alDia ? 'Revisado' : 'Pendiente'}</b></p>
-      </div>
-      {e.estado !== 'operativo' ? <p className="text-sm">Solo se inspecciona un equipo instalado y operativo.</p> : (
-        <>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ok} onChange={(ev) => setOk(ev.target.checked)} required /> Inspección mensual OK ({mes})</label>
-          <div className="grid gap-3 sm:grid-cols-[auto_1fr_2fr]">
-            <label className="text-sm">Fecha<input type="date" value={cuando} max={hoy} onChange={(ev) => setCuando(ev.target.value)} required className={campo} /></label>
-            <label className="text-sm">Técnico
-              <select value={tecnico} onChange={(ev) => setTecnico(ev.target.value)} required className={campo}>
-                <option value="">Elegir…</option>
-                {e.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
-              </select>
-            </label>
-            <label className="text-sm">Observaciones de rutina<input value={nota} onChange={(ev) => setNota(ev.target.value)} maxLength={1000} className={campo} /></label>
-          </div>
-          <button className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-100">Guardar inspección mensual OK</button>
-        </>
-      )}
-      <p className="text-sm text-gray-600">Última inspección: {ultima ? fecha(dia(ultima.ocurrido_en)) : 'sin registro'}. No mueve la fecha del mantenimiento.</p>
-    </form>
+    <section className="space-y-3">
+      <h3 className="text-lg font-semibold">Mantenimiento mensual</h3>
+      <form className={`space-y-3 rounded-xl border border-l-4 p-4 ${mal ? 'border-red-200 border-l-red-600 bg-red-50' : 'border-blue-200 border-l-blue-600 bg-blue-50'}`}
+        onSubmit={async (ev) => {
+          ev.preventDefault()
+          // Hoy lleva la hora actual; un día anterior, el mediodía.
+          const ocurrido_en = cuando === hoy ? new Date().toISOString() : `${cuando}T12:00:00-04:00`
+          if (await enviar({ id, tipo: 'inspeccion', ocurrido_en, usuario_id: tecnico, nota })) { setOk(false); setNota(''); setId(crypto.randomUUID()) }
+        }}>
+        <div className="flex flex-wrap justify-between gap-2">
+          <h4 className={`font-semibold ${mal ? 'text-red-800' : ''}`}>Control de mantenimiento mensual</h4>
+          <p className="text-sm">Estado de mantenimiento: <b className={mal ? 'text-red-700' : 'text-green-700'}>
+            {e.vencido ? 'Vencido' : e.inspeccion_pendiente ? 'Pendiente' : e.estado === 'operativo' ? 'Al día' : 'No aplica'}</b></p>
+        </div>
+        {e.estado !== 'operativo' ? <p className="text-sm">Solo se revisa un equipo instalado y operativo.</p> : (
+          <>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ok} onChange={(ev) => setOk(ev.target.checked)} required /> Marcar mantenimiento mensual OK ({mes})</label>
+            <div className="grid items-end gap-3 sm:grid-cols-[auto_1fr_2fr_auto]">
+              <label className="text-sm">Fecha<input type="date" value={cuando} max={hoy} onChange={(ev) => setCuando(ev.target.value)} required className={campo} /></label>
+              <label className="text-sm">Técnico
+                <select value={tecnico} onChange={(ev) => setTecnico(ev.target.value)} required className={campo}>
+                  <option value="">Elegir…</option>
+                  {e.tecnicos.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}
+                </select>
+              </label>
+              <label className="text-sm">Observaciones de rutina<input value={nota} onChange={(ev) => setNota(ev.target.value)} maxLength={1000} className={campo} /></label>
+              <button className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-gray-100">Guardar inspección mensual OK</button>
+            </div>
+          </>
+        )}
+        <p className="text-sm text-gray-600">Último OK: {e.ultima_revision ? fecha(dia(e.ultima_revision)) : 'sin registro'}</p>
+      </form>
+    </section>
   )
 }
 
@@ -161,11 +164,20 @@ function Uso({ e, enviar }: { e: Detalle; enviar: Enviar }) {
   )
 }
 
-export function DetalleExtintor({ id, alCerrar, alCambiar }: { id: string; alCerrar: () => void; alCambiar: () => void }) {
-  const ventana = useRef<HTMLDialogElement>(null)
-  const { datos: e, error, recargar } = useApi<Detalle>(`/panel/equipos/${id}`)
+export const AGENTES: Record<string, string> = {
+  'PQS ABC': 'PQS ABC (polvo químico seco)', 'PQS BC': 'PQS BC (polvo químico seco)', 'CO₂': 'CO₂ (dióxido de carbono)',
+  Agua: 'Agua presurizada', 'Espuma AFFF': 'Espuma AFFF', 'Acetato de potasio': 'Químico húmedo (acetato de potasio)',
+  'Polvo clase D': 'Polvo seco especial (clase D)', 'Agente limpio': 'Agente limpio',
+}
+
+export function tipoDeEquipo(e: { articulo: string; datos: Record<string, unknown> }) {
+  const montaje = e.datos.montaje === 'móvil' ? 'sobre ruedas' : e.datos.montaje === 'aéreo' ? 'aéreo automático' : 'portátil'
+  return e.datos.tamano ? `Extintor ${montaje} de ${e.datos.tamano}` : e.articulo
+}
+
+export function FichaExtintor({ id, alCambiar, alCerrar }: { id: string; alCambiar?: () => void; alCerrar?: () => void }) {
+  const { datos: e, error, recargar } = useApi<Detalle>(`/panel/equipos/${encodeURIComponent(id)}`)
   const [aviso, setAviso] = useState<[boolean, string]>()
-  useEffect(() => { ventana.current?.showModal() }, [])
 
   const enviar: Enviar = async (cuerpo) => {
     setAviso([true, 'Guardando…'])
@@ -178,7 +190,7 @@ export function DetalleExtintor({ id, alCerrar, alCambiar }: { id: string; alCer
       return false
     }
     setAviso([true, 'Registro guardado en el historial.'])
-    recargar(); alCambiar()
+    recargar(); alCambiar?.()
     window.dispatchEvent(new Event('cepasi:cambio'))
     return true
   }
@@ -188,14 +200,13 @@ export function DetalleExtintor({ id, alCerrar, alCambiar }: { id: string; alCer
   const porVencer = estado === 'Por vencer' || estado === 'En servicio'
   const instalado = e && [...e.historial].reverse().find((v) => v.tipo === 'instalacion' && !v.anulado)
   return (
-    <dialog ref={ventana} onClose={alCerrar} aria-label="Detalle del extintor"
-      className="m-auto max-h-[92vh] w-[min(64rem,95vw)] rounded-xl p-0 text-left text-base whitespace-normal text-gray-900 shadow-2xl backdrop:bg-black/40">
+    <>
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 bg-white px-5 py-3">
         <h2 className="text-lg font-bold">
           {e ? `Detalle de extintor: ${e.numero} (${[e.articulo, e.datos.marca].filter(Boolean).join(' · ')})` : 'Detalle de extintor'}{' '}
           {e && <span className={`rounded-full px-3 py-1 text-sm ${urgente ? 'bg-red-600 text-white' : color}`}>{urgente ? `⚠ Alerta: ${urgente[0]}` : estado}</span>}
         </h2>
-        <button type="button" onClick={() => ventana.current?.close()} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100">✕ Cerrar</button>
+        {alCerrar && <button type="button" onClick={alCerrar} className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100">✕ Cerrar</button>}
       </div>
       {!e ? <div className="p-5"><Espera error={error} /></div> : (
         <div className="space-y-5 p-5">
@@ -205,42 +216,53 @@ export function DetalleExtintor({ id, alCerrar, alCambiar }: { id: string; alCer
             <h3 className="text-lg font-semibold">Información del equipo</h3>
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Dato titulo="Número de equipo">{e.numero}</Dato>
-              <Dato titulo="Agente">{e.datos.agente ?? '—'}</Dato>
-              <Dato titulo="Tipo de equipo">{e.articulo}</Dato>
-              <Dato titulo="Marca">{e.datos.marca ?? '—'}</Dato>
+              <Dato titulo="Tipo de producto">{AGENTES[e.datos.agente ?? ''] ?? '—'}</Dato>
+              <Dato titulo="Tipo de equipo">{tipoDeEquipo(e)}</Dato>
+              <Dato titulo="Marca / modelo">{[e.datos.marca, e.articulo].filter(Boolean).join(' · ')}</Dato>
             </dl>
             <dl className="grid gap-3 lg:grid-cols-3">
               <Dato titulo="Fecha de instalación">{instalado ? fecha(dia(instalado.ocurrido_en)) : '—'}{' '}
-                {e.codigo && <Link href={`/e/${e.codigo}`} className="text-blue-700 underline">(ficha pública)</Link>}</Dato>
-              <Dato titulo="Sede y ubicación">{[e.empresa, e.planta, e.ubicacion].filter(Boolean).join(' · ') || '—'}</Dato>
-              <Dato titulo="Última revisión | Próximo mantenimiento">{e.ultima_revision ? fecha(dia(e.ultima_revision)) : '—'} |{' '}
-                <span className={e.vencido ? 'text-red-700' : ''}>{fecha(e.proximo)}{e.vencido && ' (vencido)'}</span></Dato>
+                {e.codigo && <Link href={`/e/${e.codigo}`} className="text-blue-700 underline">(ficha de instalación)</Link>}</Dato>
+              <Dato titulo="Sede">{[e.empresa, e.planta, e.ubicacion].filter(Boolean).join(' · ') || '—'}</Dato>
+              <Dato titulo="Última inspección | Próxima inspección">{e.ultima_revision ? fecha(dia(e.ultima_revision)) : '—'} |{' '}
+                <span className={e.inspeccion_pendiente ? 'text-red-700' : ''}>{fecha(e.proxima_inspeccion)}{e.inspeccion_pendiente && ' (pendiente)'}</span>
+                <span className={`block text-xs font-normal ${e.vencido ? 'text-red-700' : 'text-gray-600'}`}>Mantenimiento anual: {fecha(e.proximo)}{e.vencido && ' (vencido)'}</span></Dato>
             </dl>
           </section>
           {(urgente || porVencer) && <Atencion e={e} enviar={enviar} urgente={!!urgente} />}
-          {!urgente && estado !== 'En servicio' && <Inspeccion e={e} enviar={enviar} />}
+          <Inspeccion e={e} enviar={enviar} />
           <section className="space-y-3">
-            <h3 className="text-lg font-semibold">Registro de uso (descarga)</h3>
+            <h3 className="text-lg font-semibold">Registro de evento de uso (descarga)</h3>
             <div className="rounded-xl border border-amber-300 border-l-4 border-l-red-600 bg-amber-50 p-4 text-sm">
-              <p className="font-bold text-red-700">⚠ Después de cualquier descarga, aunque sea parcial</p>
-              <p>El extintor queda <b>NO OPERATIVO</b> y debe retirarse para recarga. Los desechables se reemplazan.</p>
+              <p className="font-bold text-red-700">⚠ DESPUÉS DE CUALQUIER DESCARGA, AUNQUE SEA PARCIAL</p>
+              <p><b>Importante:</b> el extintor pasa de inmediato a <b>NO OPERATIVO</b> y debe retirarse para recarga. Los desechables se reemplazan.</p>
             </div>
             <Uso e={e} enviar={enviar} />
           </section>
-          <section>
-            <h3 className="mb-2 text-lg font-semibold">Historial</h3>
-            <ul className="divide-y divide-gray-100 text-sm">
-              {e.historial.slice(0, 6).map((v) => (
+          <details>
+            <summary className="cursor-pointer text-lg font-semibold">Historial ({e.historial.length})</summary>
+            <ul className="mt-2 divide-y divide-gray-100 text-sm">
+              {e.historial.map((v) => (
                 <li key={v.id} className={`py-1.5 ${v.anulado ? 'text-gray-500 line-through' : ''}`}>
-                  <b>{{ despacho: 'Despacho', instalacion: 'Instalación', inspeccion: 'Inspección', uso: 'Uso', falla: 'Falla', retiro: 'Retiro', recarga: 'Recarga', mantenimiento: 'Mantenimiento', baja: 'Baja', anulacion: 'Anulación' }[v.tipo]}</b>
-                  {' · '}{hora(v.ocurrido_en)} · {v.tecnico}{v.datos.motivo && ` · ${v.datos.motivo}`}{v.nota && ` · ${v.nota}`}
+                  <b>{EVENTOS[v.tipo]}</b>{' · '}{hora(v.ocurrido_en)} · {v.tecnico}{v.datos.motivo && ` · ${v.datos.motivo}`}{v.nota && ` · ${v.nota}`}
                 </li>
               ))}
             </ul>
-            <Link href={`/panel/equipos/${e.id}`} className="text-sm underline">Ver todo el historial</Link>
-          </section>
+          </details>
+          {alCerrar && <div className="flex justify-end"><button type="button" onClick={alCerrar} className="rounded-lg border border-gray-300 px-4 py-1.5 text-sm font-medium hover:bg-gray-100">Cancelar</button></div>}
         </div>
       )}
+    </>
+  )
+}
+
+export function DetalleExtintor({ id, alCerrar, alCambiar }: { id: string; alCerrar: () => void; alCambiar: () => void }) {
+  const ventana = useRef<HTMLDialogElement>(null)
+  useEffect(() => { ventana.current?.showModal() }, [])
+  return (
+    <dialog ref={ventana} onClose={alCerrar} aria-label="Detalle del extintor"
+      className="m-auto max-h-[92vh] w-[min(64rem,95vw)] rounded-xl p-0 text-left text-base whitespace-normal text-gray-900 shadow-2xl backdrop:bg-black/40">
+      <FichaExtintor id={id} alCambiar={alCambiar} alCerrar={() => ventana.current?.close()} />
     </dialog>
   )
 }

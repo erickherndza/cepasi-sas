@@ -36,7 +36,7 @@ export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alR
       const { rows } = /^[A-Z0-9]{8,16}$/.test(codigo)
         ? await pool.query(
           `SELECT numero, categoria, articulo, datos, estado, vencido,
-             ultimo_mantenimiento::text, proximo_mantenimiento::text
+             ultimo_mantenimiento::text, proximo_mantenimiento::text, ultima_revision::text
            FROM ficha_publica($1)`, [codigo])
         : { rows: [] }
       if (!rows.length) return respuesta.code(404).send({ error: 'Código no encontrado' })

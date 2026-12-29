@@ -10,9 +10,9 @@ const boton = 'rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm fo
 const celda = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replaceAll('"', '""')}"`
 
 function exportar(lista: Equipo[]) {
-  const filas = [['Código', 'Tipo', 'Marca', 'Cliente', 'Sede', 'Ubicación', 'Última revisión', 'Próximo mantenimiento', 'Estado'],
+  const filas = [['Código', 'Tipo', 'Marca', 'Cliente', 'Sede', 'Ubicación', 'Última inspección', 'Próxima inspección', 'Próximo mantenimiento', 'Estado'],
     ...lista.map((e) => [e.numero, e.articulo, e.datos.marca ?? '', e.empresa ?? '', e.planta ?? '', e.ubicacion ?? '',
-      e.ultima_revision ? fecha(dia(e.ultima_revision)) : '', fecha(e.proximo), situacion(e)[0]])]
+      e.ultima_revision ? fecha(dia(e.ultima_revision)) : '', fecha(e.proxima_inspeccion), fecha(e.proximo), situacion(e)[0]])]
   const url = URL.createObjectURL(new Blob(['\ufeff' + filas.map((f) => f.map(celda).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
   Object.assign(document.createElement('a'), { href: url, download: 'inventario-extintores.csv' }).click()
   URL.revokeObjectURL(url)
@@ -59,7 +59,7 @@ export function Inventario({ equipos, conCliente = false, busqueda = '', alCambi
     ids.forEach((id) => (si ? nuevo.add(id) : nuevo.delete(id)))
     setMarcados(nuevo)
   }
-  const operativos = equipos.filter((e) => e.estado === 'operativo' && !e.vencido).length
+  const operativos = equipos.filter((e) => e.estado === 'operativo' && !e.vencido && !e.inspeccion_pendiente).length
   const numeros = [...new Set([1, actual - 1, actual, actual + 1, paginas])].filter((n) => n >= 1 && n <= paginas)
 
   return (
@@ -93,7 +93,7 @@ export function Inventario({ equipos, conCliente = false, busqueda = '', alCambi
               <th className="py-2 pr-3"><input type="checkbox" aria-label="Marcar esta página"
                 checked={visibles.length > 0 && visibles.every((e) => marcados.has(e.id))}
                 onChange={(ev) => marcar(visibles.map((e) => e.id), ev.target.checked)} /></th>
-              {['Código', 'Tipo', 'Marca', 'Sede', 'Ubicación específica', 'Última revisión', 'Próximo mantenimiento', 'Estado', 'Acciones']
+              {['Código', 'Tipo', 'Marca', 'Sede', 'Ubicación específica', 'Próxima inspección', 'Próximo mantenimiento', 'Estado', 'Acciones']
                 .map((t) => <th key={t} className="py-2 pr-3 font-semibold">{t}</th>)}
             </tr>
           </thead>
@@ -109,12 +109,11 @@ export function Inventario({ equipos, conCliente = false, busqueda = '', alCambi
                   <td className="whitespace-nowrap pr-3">{e.datos.marca ?? '—'}</td>
                   <td className="pr-3">{nombreSede(e)}</td>
                   <td className="pr-3">{e.ubicacion ?? '—'}</td>
-                  <td className="pr-3">{e.ultima_revision ? fecha(dia(e.ultima_revision)) : '—'}</td>
+                  <td className={`pr-3 ${e.inspeccion_pendiente ? 'font-semibold text-amber-700' : ''}`}>{fecha(e.proxima_inspeccion)}</td>
                   <td className="pr-3">{fecha(e.proximo)}</td>
                   <td className="pr-3"><span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${color}`}>{nombre}</span></td>
                   <td className="whitespace-nowrap">
-                    <Link href={`/panel/equipos/${e.id}`} title="Ver historial" aria-label={`Historial de ${e.numero}`} className="px-1.5 text-base">↺</Link>
-                    {e.codigo && <Link href={`/e/${e.codigo}`} title="Ver ficha pública" aria-label={`Ficha de ${e.numero}`} className="px-1.5 text-base">👁</Link>}
+                    <button type="button" onClick={() => setAbierto(e.id)} title="Ver detalle" aria-label={`Detalle de ${e.numero}`} className="px-1.5 text-base">👁</button>
                     {e.codigo && <Link href={etiquetas([e])} title="Etiqueta QR" aria-label={`QR de ${e.numero}`} className="px-1.5 text-base">▦</Link>}
                   </td>
                 </tr>

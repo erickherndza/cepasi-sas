@@ -158,7 +158,7 @@ test('la ficha pública responde sin sesión, sin datos del cliente y solo con t
   const leer = async () => (await pool.query('SELECT * FROM ficha_publica($1)', [A.codigo])).rows
   const [ficha] = await leer()
   assert.deepEqual(Object.keys(ficha).sort(), ['articulo', 'categoria', 'datos', 'estado', 'numero',
-    'proximo_mantenimiento', 'ultimo_mantenimiento', 'vencido'])
+    'proximo_mantenimiento', 'ultima_revision', 'ultimo_mantenimiento', 'vencido'])
   assert.equal(ficha.numero, 'EXT-00001')
   await sql(A, 'UPDATE tarjeta_qr SET activa = false WHERE codigo = $1', [A.codigo])
   assert.deepEqual(await leer(), [])
@@ -267,4 +267,20 @@ test('recargar desde el panel cierra la alerta de uso y mueve la fecha', { skip:
   assert.deepEqual(respuesta.json(), { estado: 'operativo' })
   assert.deepEqual(await abiertas(A, id), [])
   assert.equal((await equipo(A, id)).proximo, '2027-03-02')
+})
+
+test('un equipo sin revisión en un mes queda pendiente de inspección hasta que se revisa', { skip: omitir }, async () => {
+  const id = await crearEquipo(A, 'EXT-00050')
+  const hace = (dias) => new Date(Date.now() - dias * 86_400_000).toISOString()
+  await registrar(A, id, 'instalacion', hace(70))
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: A.org }) })
+  const leer = async () => (await app.inject(`/panel/equipos/${id}`)).json()
+  const pendientes = async () => (await app.inject('/panel/resumen')).json().alertas_abiertas
+    .filter((a) => a.equipo_id === id).map((a) => a.tipo)
+
+  assert.equal((await leer()).inspeccion_pendiente, true)
+  assert.deepEqual(await pendientes(), ['inspeccion'])
+  await registrar(A, id, 'inspeccion', hace(1))
+  assert.equal((await leer()).inspeccion_pendiente, false)
+  assert.deepEqual(await pendientes(), [])
 })

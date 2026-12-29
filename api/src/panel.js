@@ -11,16 +11,31 @@ const PERMITIDOS = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// Cada equipo se inspecciona cada mes. Cuenta como revisión también instalar, recargar o dar mantenimiento.
+// Como "vencido", no se guarda: se calcula con la fecha.
+const REVISION = `LEFT JOIN LATERAL (
+    SELECT max(v.ocurrido_en) AS ultima FROM evento v WHERE v.equipo_id = q.id
+      AND v.tipo IN ('inspeccion','instalacion','recarga','mantenimiento')
+      AND NOT EXISTS (SELECT 1 FROM evento x WHERE x.equipo_id = q.id AND x.anula_id = v.id)
+  ) r ON true`
+const HOY = `(now() AT TIME ZONE 'America/Santo_Domingo')::date`
+const PROXIMA = `((r.ultima AT TIME ZONE 'America/Santo_Domingo')::date + interval '1 month')::date`
+// Un equipo vencido ya tiene su propia alerta.
+const PENDIENTE = `(q.estado = 'operativo' AND coalesce(q.proximo_mantenimiento >= ${HOY}, true)
+  AND coalesce(${PROXIMA} < ${HOY}, true))`
+
 const RESUMEN = `SELECT
   (SELECT nombre FROM organizacion) AS organizacion,
   (SELECT count(*)::int FROM equipo) AS equipos,
   (SELECT count(*)::int FROM equipo WHERE estado = 'operativo') AS operativos,
   (SELECT count(*)::int FROM equipo WHERE estado IN ('utilizado','con_falla','en_servicio')) AS en_revision,
-  (SELECT count(*)::int FROM alerta WHERE cerrada_en IS NULL) AS alertas,
+  (SELECT count(*)::int FROM alerta WHERE cerrada_en IS NULL)
+    + (SELECT count(*)::int FROM equipo q ${REVISION} WHERE ${PENDIENTE}) AS alertas,
   (SELECT count(*)::int FROM alerta WHERE cerrada_en IS NULL AND urgente) AS urgentes,
   (SELECT count(*)::int FROM reporte WHERE estado = 'por_confirmar') AS reportes`
 
-const ALERTAS = `SELECT a.id, a.tipo, a.urgente, a.vence::text, a.creada_en, q.id AS equipo_id, q.numero,
+const ALERTAS = `SELECT * FROM (
+  SELECT a.id::text AS id, a.tipo, a.urgente, a.vence::text AS vence, a.creada_en, q.id AS equipo_id, q.numero,
     nullif(concat_ws(' · ', m.nombre, p.nombre), '') AS planta, r.mensaje
   FROM alerta a
   LEFT JOIN equipo q ON q.id = a.equipo_id
@@ -28,7 +43,14 @@ const ALERTAS = `SELECT a.id, a.tipo, a.urgente, a.vence::text, a.creada_en, q.i
   LEFT JOIN empresa m ON m.id = p.empresa_id
   LEFT JOIN reporte r ON r.id = a.reporte_id
   WHERE a.cerrada_en IS NULL
-  ORDER BY a.urgente DESC, a.creada_en DESC, q.numero LIMIT 200`
+  UNION ALL
+  SELECT 'inspeccion-' || q.id, 'inspeccion', false, ${PROXIMA}::text, coalesce(r.ultima, now()), q.id, q.numero,
+    nullif(concat_ws(' · ', m.nombre, p.nombre), ''), NULL
+  FROM equipo q ${REVISION}
+  LEFT JOIN planta p ON p.id = q.planta_id
+  LEFT JOIN empresa m ON m.id = p.empresa_id
+  WHERE ${PENDIENTE}
+) t ORDER BY urgente DESC, creada_en DESC, numero LIMIT 500`
 
 const EQUIPOS = `SELECT q.id, q.numero, a.nombre AS articulo, a.datos, q.estado, q.proximo_mantenimiento::text AS proximo,
     coalesce(q.proximo_mantenimiento < (now() AT TIME ZONE 'America/Santo_Domingo')::date, false) AS vencido,
@@ -37,22 +59,22 @@ const EQUIPOS = `SELECT q.id, q.numero, a.nombre AS articulo, a.datos, q.estado,
     (SELECT v.datos->>'ubicacion' FROM evento v WHERE v.equipo_id = q.id AND v.tipo IN ('despacho','instalacion')
        AND NOT EXISTS (SELECT 1 FROM evento x WHERE x.equipo_id = q.id AND x.anula_id = v.id)
      ORDER BY v.ocurrido_en DESC LIMIT 1) AS ubicacion,
-    (SELECT max(v.ocurrido_en) FROM evento v WHERE v.equipo_id = q.id
-       AND v.tipo IN ('inspeccion','instalacion','recarga','mantenimiento')
-       AND NOT EXISTS (SELECT 1 FROM evento x WHERE x.equipo_id = q.id AND x.anula_id = v.id)) AS ultima_revision
+    r.ultima AS ultima_revision, ${PROXIMA}::text AS proxima_inspeccion, ${PENDIENTE} AS inspeccion_pendiente
   FROM equipo q
   JOIN articulo a ON a.id = q.articulo_id
   LEFT JOIN planta p ON p.id = q.planta_id
   LEFT JOIN empresa e ON e.id = p.empresa_id
-  LEFT JOIN tarjeta_qr t ON t.equipo_id = q.id AND t.activa`
+  LEFT JOIN tarjeta_qr t ON t.equipo_id = q.id AND t.activa
+  ${REVISION}`
 
 const CLIENTES = `SELECT e.id, e.nombre, e.actividad,
     count(DISTINCT p.id)::int AS plantas, count(DISTINCT q.id)::int AS equipos,
-    count(DISTINCT a.id)::int AS alertas
+    (count(DISTINCT a.id) + count(DISTINCT q.id) FILTER (WHERE ${PENDIENTE}))::int AS alertas
   FROM empresa e
   LEFT JOIN planta p ON p.empresa_id = e.id
   LEFT JOIN equipo q ON q.planta_id = p.id
-  LEFT JOIN alerta a ON a.equipo_id = q.id AND a.cerrada_en IS NULL`
+  LEFT JOIN alerta a ON a.equipo_id = q.id AND a.cerrada_en IS NULL
+  ${REVISION}`
 
 const EVENTOS = `SELECT v.id, v.tipo, v.ocurrido_en, v.nota, v.datos, q.id AS equipo_id, q.numero,
     u.nombre AS tecnico, p.nombre AS planta,

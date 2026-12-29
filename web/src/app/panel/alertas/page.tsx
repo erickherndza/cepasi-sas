@@ -5,7 +5,7 @@ import { type Alerta, Espera, ListaAlertas, Tarjeta, useApi } from '../../../com
 
 const TIPOS: [string, string, string][] = [
   ['vencido', 'Vencidos', 'bg-red-100 text-red-900'], ['uso', 'Utilizados', 'bg-red-100 text-red-900'],
-  ['falla', 'Con falla', 'bg-red-100 text-red-900'], ['por_vencer', 'Por vencer', 'bg-amber-100 text-amber-900'],
+  ['falla', 'Con falla', 'bg-red-100 text-red-900'], ['por_vencer', 'Por vencer', 'bg-amber-100 text-amber-900'], ['inspeccion', 'Inspección pendiente', 'bg-amber-100 text-amber-900'],
   ['reporte', 'Reportes', 'bg-gray-100 text-gray-800'],
 ]
 

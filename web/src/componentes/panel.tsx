@@ -12,9 +12,10 @@ export type Evento = {
   datos: { motivo?: string; efectivo?: string; desperfecto?: boolean }
 }
 export type Equipo = {
-  id: string; numero: string; articulo: string; datos: { clases?: string[]; agente?: string; marca?: string }; estado: string | null; proximo: string | null
+  id: string; numero: string; articulo: string; datos: { clases?: string[]; agente?: string; marca?: string; tamano?: string; montaje?: string }; estado: string | null; proximo: string | null
   vencido: boolean; planta: string | null; empresa: string | null; codigo: string | null
   ubicacion: string | null; ultima_revision: string | null
+  proxima_inspeccion: string | null; inspeccion_pendiente: boolean
   plano_id: string | null; pos_x: number | null; pos_y: number | null
 }
 
@@ -28,7 +29,7 @@ export const EVENTOS: Record<string, string> = {
 }
 const ALERTAS: Record<string, string> = {
   uso: 'Equipo utilizado', falla: 'Equipo con falla', por_vencer: 'Próximo vencimiento',
-  vencido: 'Mantenimiento vencido', reporte: 'Reporte por confirmar',
+  vencido: 'Mantenimiento vencido', reporte: 'Reporte por confirmar', inspeccion: 'Inspección mensual pendiente',
 }
 
 export const fecha = (f: string | null) => (f ? f.split('-').reverse().join('/') : '—')
@@ -107,6 +108,7 @@ export function situacion(e: Equipo): [string, string] {
   if (e.estado === 'en_servicio') return ['En servicio', AZUL]
   if (e.estado !== 'operativo') return [ESTADOS[e.estado], NARANJA]
   if (e.vencido) return ['Vencido', NARANJA]
+  if (e.inspeccion_pendiente) return ['Inspección pendiente', AMBAR]
   if (e.proximo && e.proximo <= dia(new Date(Date.now() + 30 * 86_400_000))) return ['Por vencer', AMBAR]
   return ['Operativo', VERDE]
 }

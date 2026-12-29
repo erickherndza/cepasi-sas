@@ -165,7 +165,7 @@ function Ficha() {
                   {alertas.slice(0, 5).map((a) => (
                     <li key={a.id}><span aria-hidden className={a.urgente ? 'text-red-600' : 'text-amber-500'}>▲ </span>
                       <button type="button" onClick={() => setAbierto(a.equipo_id!)} className="font-bold underline">{a.numero}</button>{' '}
-                      ({{ uso: 'Utilizado', falla: 'Con falla', por_vencer: 'Próximo vencimiento', vencido: 'Vencido', reporte: 'Reporte' }[a.tipo]}
+                      ({{ uso: 'Utilizado', falla: 'Con falla', por_vencer: 'Próximo vencimiento', vencido: 'Vencido', reporte: 'Reporte', inspeccion: 'Inspección pendiente desde' }[a.tipo]}
                       {a.vence && ` ${fecha(a.vence)}`} · {a.planta?.split(' · ')[1]})</li>
                   ))}
                   {alertas.length > 5 && <li className="text-gray-600">y {alertas.length - 5} más</li>}

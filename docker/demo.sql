@@ -242,6 +242,12 @@ INSERT INTO evento (id, organizacion_id, equipo_id, tipo, ocurrido_en, usuario_i
    md5(cliente || planta)::uuid, CASE WHEN n % 29 = 4 THEN 'Sin presión' END
  FROM unidad WHERE n % 29 IN (2, 4, 6) ON CONFLICT (id) DO NOTHING;
 
+-- Inspección mensual: la mayoría al día; uno de cada nueve queda pendiente.
+INSERT INTO evento (id, organizacion_id, equipo_id, tipo, ocurrido_en, usuario_id, planta_id)
+ SELECT md5('ev3-' || n)::uuid, org_actual(), md5('eq' || n)::uuid, 'inspeccion',
+   now() - make_interval(days => (n % 20)::int), md5('T-00' || (1 + n % 2))::uuid, md5(cliente || planta)::uuid
+ FROM unidad WHERE n % 9 <> 0 AND n % 29 NOT IN (2, 4, 6, 7) ON CONFLICT (id) DO NOTHING;
+
 INSERT INTO reporte (organizacion_id, equipo_id, origen, mensaje, mensaje_id)
  VALUES (org_actual(), md5('eq1')::uuid, 'correo', 'El sello está roto.', 'demo-1')
  ON CONFLICT (organizacion_id, mensaje_id) DO NOTHING;
