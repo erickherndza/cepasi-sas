@@ -8,6 +8,7 @@ import { type Contacto, Organigrama } from '../../../../componentes/organigrama'
 import { type Alerta, type Equipo, type Evento, Boton, Espera, EVENTOS, fecha, hora, Tarjeta, useApi } from '../../../../componentes/panel'
 import { Plano } from '../../../../componentes/plano'
 import { type Sede, Ubicacion } from '../../../../componentes/ubicacion'
+import { Migas } from '../../../../componentes/migas'
 
 type Cliente = {
   nombre: string; actividad: string | null; rnc: string | null; equipos: number; alertas: number
@@ -82,9 +83,8 @@ function Ficha() {
   return (
     <>
       {abierto && <DetalleExtintor id={abierto} alCerrar={() => setAbierto('')} alCambiar={() => { recargar(); resumen.recargar() }} />}
-      <p className="-mx-4 -mt-4 border-b border-gray-200 bg-white px-4 py-3 text-lg font-semibold md:-mx-6 md:-mt-6 md:px-6">
-        <Link href="/panel/clientes" className="hover:underline">Clientes</Link> / {c.nombre}
-      </p>
+      <Migas ruta={[['Clientes', '/panel/clientes'], [c.nombre, `/panel/clientes/${id}`],
+        ...(ver === 'resumen' ? [] : [[pestanas.find(([clave]) => clave === ver)?.[1] ?? ver] as [string]])]} />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}

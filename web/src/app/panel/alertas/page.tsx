@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { DetalleExtintor } from '../../../componentes/detalle'
 import { type Alerta, Espera, ListaAlertas, Tarjeta, useApi } from '../../../componentes/panel'
+import { Migas } from '../../../componentes/migas'
 
 const TIPOS: [string, string, string][] = [
   ['vencido', 'Vencidos', 'bg-red-100 text-red-900'], ['uso', 'Utilizados', 'bg-red-100 text-red-900'],
@@ -17,6 +18,7 @@ export default function Alertas() {
   const chip = (activo: boolean, color: string) => `rounded-lg border-2 px-3 py-1.5 text-sm font-medium ${color} ${activo ? 'border-[#3f0f40]' : 'border-transparent'}`
   return (
     <>
+      <Migas ruta={[['Alertas y vencidos']]} />
       <h1 className="text-2xl font-bold">Alertas y vencidos</h1>
       <Tarjeta>
         {!datos ? <Espera error={error} /> : (

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { DetalleExtintor } from '../../componentes/detalle'
 import { type Alerta, type Evento, Boton, Espera, EVENTOS, hora, ListaAlertas, Tarjeta, useApi } from '../../componentes/panel'
+import { Migas } from '../../componentes/migas'
 
 type Resumen = {
   organizacion: string; equipos: number; operativos: number; en_revision: number
@@ -26,6 +27,7 @@ export default function Panel() {
   if (!d) return <Espera error={error} />
   return (
     <>
+      <Migas />
       {abierto && <DetalleExtintor id={abierto} alCerrar={() => setAbierto('')} alCambiar={recargar} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

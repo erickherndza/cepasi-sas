@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { Espera, useApi } from '../../../componentes/panel'
+import { Migas } from '../../../componentes/migas'
 
 type Cliente = { id: string; nombre: string; actividad: string | null; plantas: number; equipos: number; alertas: number }
 
@@ -9,6 +10,7 @@ export default function Clientes() {
   if (!datos) return <Espera error={error} />
   return (
     <>
+      <Migas ruta={[['Clientes']]} />
       <h1 className="text-2xl font-bold">Clientes</h1>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {datos.map((c) => (

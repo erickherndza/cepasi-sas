@@ -2,6 +2,7 @@
 import { useSearchParams } from 'next/navigation'
 import QRCode from 'qrcode'
 import { Suspense, useEffect, useState } from 'react'
+import { Migas } from '../../../componentes/migas'
 
 type Etiqueta = { codigo: string; numero: string; imagen: string }
 
@@ -21,6 +22,7 @@ function Hoja() {
 
   return (
     <>
+      <Migas ruta={[['Inventario', '/panel/equipos'], ['Etiquetas QR']]} />
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <h1 className="text-2xl font-bold">Etiquetas QR ({lista.length})</h1>
         <button type="button" onClick={() => window.print()} className="rounded-lg bg-indigo-700 px-3 py-1.5 text-sm font-medium text-white">Imprimir</button>
