@@ -1,0 +1,71 @@
+// Consultas del panel de oficina. Todas exigen sesión y corren dentro de su organización.
+import { conOrganizacion } from './bd.js'
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+const RESUMEN = `SELECT
+  (SELECT nombre FROM organizacion) AS organizacion,
+  (SELECT count(*)::int FROM equipo) AS equipos,
+  (SELECT count(*)::int FROM equipo WHERE estado = 'operativo') AS operativos,
+  (SELECT count(*)::int FROM equipo WHERE estado IN ('utilizado','con_falla','en_servicio')) AS en_revision,
+  (SELECT count(*)::int FROM alerta WHERE cerrada_en IS NULL) AS alertas,
+  (SELECT count(*)::int FROM alerta WHERE cerrada_en IS NULL AND urgente) AS urgentes,
+  (SELECT count(*)::int FROM reporte WHERE estado = 'por_confirmar') AS reportes`
+
+const ALERTAS = `SELECT a.id, a.tipo, a.urgente, a.vence::text, a.creada_en, q.id AS equipo_id, q.numero,
+    p.nombre AS planta, r.mensaje
+  FROM alerta a
+  LEFT JOIN equipo q ON q.id = a.equipo_id
+  LEFT JOIN planta p ON p.id = q.planta_id
+  LEFT JOIN reporte r ON r.id = a.reporte_id
+  WHERE a.cerrada_en IS NULL
+  ORDER BY a.urgente DESC, a.creada_en DESC, q.numero LIMIT 200`
+
+const EQUIPOS = `SELECT q.id, q.numero, a.nombre AS articulo, q.estado, q.proximo_mantenimiento::text AS proximo,
+    coalesce(q.proximo_mantenimiento < (now() AT TIME ZONE 'America/Santo_Domingo')::date, false) AS vencido,
+    p.nombre AS planta, e.nombre AS empresa, t.codigo
+  FROM equipo q
+  JOIN articulo a ON a.id = q.articulo_id
+  LEFT JOIN planta p ON p.id = q.planta_id
+  LEFT JOIN empresa e ON e.id = p.empresa_id
+  LEFT JOIN tarjeta_qr t ON t.equipo_id = q.id AND t.activa`
+
+const EVENTOS = `SELECT v.id, v.tipo, v.ocurrido_en, v.nota, q.id AS equipo_id, q.numero,
+    u.nombre AS tecnico, p.nombre AS planta,
+    EXISTS (SELECT 1 FROM evento x WHERE x.anula_id = v.id) AS anulado
+  FROM evento v
+  JOIN equipo q ON q.id = v.equipo_id
+  JOIN usuario u ON u.id = v.usuario_id
+  LEFT JOIN planta p ON p.id = v.planta_id`
+
+export function rutasPanel(app, { pool, sesion }) {
+  const exigirSesion = async (peticion, respuesta) => {
+    peticion.sesion = await sesion?.(peticion)
+    if (!peticion.sesion) return respuesta.code(401).send({ error: 'Inicie sesión' })
+  }
+  const ruta = (url, consultar) => app.get(url, { onRequest: exigirSesion }, (peticion, respuesta) =>
+    conOrganizacion(pool, peticion.sesion.organizacionId, (c) =>
+      consultar(async (sql, valores) => (await c.query(sql, valores)).rows, peticion, respuesta)))
+
+  ruta('/panel/resumen', async (filas) => ({
+    ...(await filas(RESUMEN))[0],
+    alertas_abiertas: await filas(`${ALERTAS}`),
+    actividad: await filas(`${EVENTOS} ORDER BY v.ocurrido_en DESC LIMIT 8`),
+    tecnicos: await filas(`SELECT u.nombre, max(v.recibido_en) AS ultimo_envio FROM usuario u
+      LEFT JOIN evento v ON v.usuario_id = u.id
+      WHERE u.rol = 'tecnico' AND u.activo GROUP BY u.id ORDER BY u.nombre`),
+  }))
+
+  ruta('/panel/equipos', (filas) => filas(`${EQUIPOS} ORDER BY q.numero LIMIT 2000`))
+
+  ruta('/panel/equipos/:id', async (filas, peticion, respuesta) => {
+    const { id } = peticion.params
+    const [equipo] = UUID.test(id) ? await filas(`${EQUIPOS} WHERE q.id = $1`, [id]) : []
+    if (!equipo) return respuesta.code(404).send({ error: 'Equipo no encontrado' })
+    return { ...equipo, historial: await filas(`${EVENTOS} WHERE v.equipo_id = $1 ORDER BY v.ocurrido_en DESC`, [id]) }
+  })
+
+  ruta('/panel/reportes', (filas) => filas(`SELECT r.id, r.origen, r.mensaje, r.contacto, r.estado, r.creado_en,
+      q.id AS equipo_id, q.numero
+    FROM reporte r LEFT JOIN equipo q ON q.id = r.equipo_id ORDER BY r.creado_en DESC LIMIT 200`))
+}

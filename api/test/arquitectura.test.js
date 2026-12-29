@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { crearApp } from '../src/app.js'
+import { sesionLocal } from '../src/acceso.js'
 
 const fuente = new URL('../src/', import.meta.url)
 const archivos = async () => Promise.all((await readdir(fuente, { recursive: true }))
@@ -19,10 +20,21 @@ test('toda ruta está en la lista de públicas o responde 401 sin sesión', asyn
     assert.equal((await app.inject({ method, url })).statusCode, 401, `${method} ${url}`)
   }
   assert.ok(rutas.some((r) => r.url === '/salud'))
+  assert.ok(rutas.some((r) => r.url === '/panel/resumen'))
 })
 
 test('ninguna consulta interpola valores en el SQL', async () => {
   for (const [nombre, texto] of await archivos()) {
     assert.doesNotMatch(texto, /query\(\s*`[^`]*\$\{|query\(\s*(['"])(?:(?!\1).)*\1\s*\+/, nombre)
   }
+})
+
+test('la sesión de prueba no arranca en producción ni con base remota', async () => {
+  const base = { SESION_LOCAL: 'x', DATABASE_URL: 'postgres://a:b@bd/cepasi', BD_SIN_TLS: 'bd' }
+  assert.throws(() => sesionLocal({ ...base, NODE_ENV: 'production' }))
+  assert.throws(() => sesionLocal({ ...base, DATABASE_URL: 'postgres://a:b@bd.ejemplo.com/cepasi' }))
+  assert.equal(sesionLocal({ ...base, SESION_LOCAL: '' }), undefined)
+  const sesion = sesionLocal(base)
+  assert.ok(await sesion({ hostname: 'localhost' }))
+  assert.equal(await sesion({ hostname: 'atacante.ejemplo.com' }), null)
 })

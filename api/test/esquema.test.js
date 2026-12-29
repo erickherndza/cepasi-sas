@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, randomBytes } from 'node:crypto'
 import { crearPool, conOrganizacion } from '../src/bd.js'
+import { crearApp } from '../src/app.js'
 
 const url = process.env.DATABASE_URL
 const omitir = url ? false : 'sin base de datos'
@@ -170,4 +171,14 @@ test('la API no puede tocar el historial ni los campos calculados', { skip: omit
   await assert.rejects(sql(A, 'DELETE FROM evento', []), /permission denied/)
   await assert.rejects(sql(A, 'CREATE TABLE public.intrusa (x int)', []), /permission denied/)
   await assert.rejects(sql(A, 'SELECT recalcular_equipo($1)', [A.equipo]), /permission denied/)
+})
+
+test('el panel solo entrega datos de la organización de la sesión', { skip: omitir }, async () => {
+  const app = await crearApp({ pool, sesion: async () => ({ organizacionId: B.org }) })
+  const equipos = (await app.inject('/panel/equipos')).json()
+  assert.deepEqual(equipos.map((e) => e.id), [B.equipo])
+  assert.equal((await app.inject(`/panel/equipos/${A.equipo}`)).statusCode, 404)
+  assert.equal((await app.inject('/panel/equipos/no-es-uuid')).statusCode, 404)
+  assert.equal((await app.inject('/panel/resumen')).json().equipos, 1)
+  assert.equal((await app.inject('/panel/reportes')).statusCode, 200)
 })

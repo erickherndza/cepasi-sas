@@ -1,3 +1,4 @@
+import { sesionLocal } from './acceso.js'
 import { crearApp } from './app.js'
 import { crearPool, exigirRolSinPrivilegios } from './bd.js'
 
@@ -5,7 +6,7 @@ const pool = crearPool()
 await exigirRolSinPrivilegios(pool)
 
 const origenes = (process.env.ORIGENES_PERMITIDOS ?? '').split(',').filter(Boolean)
-const app = await crearApp({ pool, origenes })
+const app = await crearApp({ pool, origenes, sesion: sesionLocal(process.env) })
 await app.listen({ port: Number(process.env.PORT ?? 8080), host: '0.0.0.0' })
 console.log(`API escuchando en ${app.server.address().port}`)
 

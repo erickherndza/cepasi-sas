@@ -2,8 +2,9 @@ import Fastify from 'fastify'
 import cors from '@fastify/cors'
 import helmet from '@fastify/helmet'
 import limite from '@fastify/rate-limit'
+import { rutasPanel } from './panel.js'
 
-export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alRegistrarRuta }) {
+export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alRegistrarRuta, sesion }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 })
 
   if (alRegistrarRuta) app.addHook('onRoute', alRegistrarRuta)
@@ -41,6 +42,8 @@ export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alR
       if (!rows.length) return respuesta.code(404).send({ error: 'Código no encontrado' })
       return rows[0]
     })
+
+  rutasPanel(app, { pool, sesion })
 
   return app
 }

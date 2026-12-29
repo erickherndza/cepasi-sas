@@ -46,6 +46,8 @@ services:
       BD_SIN_TLS: bd
       PORT: 8080
       ORIGENES_PERMITIDOS: http://localhost:3000
+      # Panel sin contraseña, solo en esta máquina: organización de los datos de ejemplo.
+      SESION_LOCAL: 00000000-0000-4000-8000-000000000001
     ports: ["127.0.0.1:8090:8080"]
     volumes:
       - ./api/src:/app/api/src:ro

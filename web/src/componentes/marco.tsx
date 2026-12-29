@@ -1,0 +1,48 @@
+'use client'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
+
+// Lo que no tiene ruta todavía se muestra apagado.
+const MENU: [string, [string, string?][]][] = [
+  ['General', [['panel-general', '/panel'], ['alertas-y-vencidos', '/panel/alertas'], ['avisos-por-correo']]],
+  ['Técnicos y PWA', [['estado-técnicos-campo'], ['descargas-de-viaje'], ['cola-de-envío']]],
+  ['Administración', [['inventario-extintores', '/panel/equipos'], ['planos-y-ubicaciones'], ['códigos-qr']]],
+  ['Reportes y eventos', [['reportes-por-confirmar', '/panel/reportes'], ['buzón-de-clientes']]],
+  ['Fase 2', [['rutas-y-bitácoras'], ['ventas-y-catálogo']]],
+]
+
+export function Marco({ children }: { children: React.ReactNode }) {
+  const actual = usePathname()
+  const ir = useRouter()
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50 text-gray-900">
+      <header className="flex items-center gap-4 bg-[#350d36] px-4 py-2 text-white">
+        <strong className="shrink-0 md:w-52">Cepasi 🧯</strong>
+        <form className="flex-1" role="search" onSubmit={(e) => {
+          e.preventDefault()
+          ir.push(`/panel/equipos?q=${encodeURIComponent(String(new FormData(e.currentTarget).get('q')))}`)
+        }}>
+          <input name="q" aria-label="Buscar extintor" placeholder="Buscar extintor, planta o cliente…"
+            className="w-full max-w-2xl rounded-md bg-white/15 px-3 py-1.5 text-sm placeholder:text-white/70" />
+        </form>
+        <span className="shrink-0 text-right text-xs leading-tight">Sesión local<br />de prueba</span>
+      </header>
+      <div className="flex flex-1 flex-col md:flex-row">
+        <nav aria-label="Panel" className="flex shrink-0 overflow-x-auto whitespace-nowrap bg-[#3f0f40] px-2 py-2 text-sm text-white/90 md:block md:w-60 md:whitespace-normal md:py-3">
+          {MENU.map(([grupo, enlaces]) => (
+            <div key={grupo} className="flex md:mb-4 md:block">
+              <p className="hidden px-2 pb-1 text-xs font-bold uppercase text-white/60 md:block">{grupo}</p>
+              {enlaces.map(([nombre, href]) => href ? (
+                <Link key={nombre} href={href} aria-current={actual === href ? 'page' : undefined}
+                  className={`block rounded-md px-3 py-1 hover:bg-white/10 ${actual === href ? 'bg-white/20 font-semibold' : ''}`}># {nombre}</Link>
+              ) : (
+                <span key={nombre} className="hidden justify-between px-3 py-1 text-white/40 md:flex"># {nombre}<small>Pronto</small></span>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <main className="min-w-0 flex-1 space-y-5 p-4 md:p-6">{children}</main>
+      </div>
+    </div>
+  )
+}
