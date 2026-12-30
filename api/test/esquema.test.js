@@ -1,3 +1,4 @@
+import { cifrarPin } from '../src/campo.js'
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID, randomBytes } from 'node:crypto'
@@ -530,4 +531,9 @@ test('el técnico entra con ficha y PIN: bloqueo, permisos, firma propia y sin c
   assert.equal((await entrar('T1', nuevo)).statusCode, 401, 'bloqueado aunque el PIN sea correcto')
   await sql(o, "UPDATE usuario SET pin_bloqueado_hasta = now() - interval '1 second' WHERE id = $1", [o.usuario])
   assert.equal((await entrar('T1', nuevo)).statusCode, 200)
+
+  // Un PIN de prueba de 4 cifras, puesto a mano, entra las veces que haga falta.
+  await sql(o, 'UPDATE usuario SET pin_hash = $2 WHERE id = $1', [o.usuario, await cifrarPin('4821')])
+  assert.equal((await entrar('T1', '4821')).statusCode, 200)
+  assert.equal((await entrar('T1', '4821')).statusCode, 200)
 })

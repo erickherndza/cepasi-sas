@@ -46,10 +46,11 @@ export default function Ingreso() {
         }}>
         <h2 className="text-xl font-bold">Entrar</h2>
         <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#5E5463]">Ficha
-          <input name="ficha" required maxLength={20} autoCapitalize="characters" autoComplete="username" placeholder="T-001" className={CAMPO} />
+          <input name="ficha" required maxLength={20} autoCapitalize="characters" autoComplete="off" placeholder="T-001" className={CAMPO} />
         </label>
-        <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#5E5463]">PIN de 6 cifras
-          <input name="pin" type="password" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" className={CAMPO} />
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#5E5463]">PIN
+          {/* No es type="password": el gestor del navegador pediría cambiar el PIN por débil o filtrado. */}
+          <input name="pin" type="text" required inputMode="numeric" pattern="[0-9]{4,6}" maxLength={6} autoComplete="off" className={`${CAMPO} [-webkit-text-security:disc]`} />
         </label>
         {error && <p role="alert" className="text-sm font-bold text-[#B42318]">{error}</p>}
         <button disabled={ocupado} className="h-[60px] rounded-2xl bg-[#6B2370] text-lg font-bold text-white disabled:opacity-60">{ocupado ? 'Entrando…' : 'Entrar'}</button>

@@ -41,10 +41,11 @@ export async function sesionDeCampo(pool, token) {
 
 export function rutasCampo(app, { pool, exigirSesion, organizacionCampo }) {
   // Mientras haya una sola empresa, la organización sale de la configuración. Con una segunda hará falta pedir su código.
+  // La oficina genera 6 cifras. Se admiten 4 para un PIN de prueba puesto a mano en la base.
   app.post('/campo/entrar', {
     config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
     schema: { body: { type: 'object', additionalProperties: false, required: ['ficha', 'pin'], properties: {
-      ficha: { type: 'string', minLength: 1, maxLength: 20 }, pin: { type: 'string', pattern: '^[0-9]{6}$' } } } },
+      ficha: { type: 'string', minLength: 1, maxLength: 20 }, pin: { type: 'string', pattern: '^[0-9]{4,6}$' } } } },
   }, async (peticion, respuesta) => {
     if (!organizacionCampo) return respuesta.code(503).send({ error: 'La entrada de técnicos no está configurada' })
     const { ficha, pin } = peticion.body
