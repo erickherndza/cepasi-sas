@@ -6,7 +6,7 @@ const pool = crearPool()
 await exigirRolSinPrivilegios(pool)
 
 const origenes = (process.env.ORIGENES_PERMITIDOS ?? '').split(',').filter(Boolean)
-const app = await crearApp({ pool, origenes, sesion: sesionLocal(process.env) })
+const app = await crearApp({ pool, origenes, sesion: sesionLocal(process.env), organizacionCampo: process.env.ORGANIZACION_CAMPO })
 await app.listen({ port: Number(process.env.PORT ?? 8080), host: '0.0.0.0' })
 console.log(`API escuchando en ${app.server.address().port}`)
 

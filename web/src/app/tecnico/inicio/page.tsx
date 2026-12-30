@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { descargar, guardarTecnico, type Registro, type Tecnico, type Viaje } from '@/componentes/campo/almacen'
+import { descargar, salir, type Registro, type Tecnico, type Viaje } from '@/componentes/campo/almacen'
 import { conAlerta, momento, revisadoHoy } from '@/componentes/campo/formato'
 import { useEnLinea } from '@/componentes/campo/red'
 import { useSede } from '@/componentes/campo/sede'
@@ -55,7 +55,10 @@ function Contenido({ viaje, cola, tecnico }: { viaje: Viaje; cola: Registro[]; t
       {aviso && <p role="status" className="text-center text-sm font-bold">{aviso}</p>}
       <button type="button" onClick={() => { setAviso('Actualizando…'); descargar().then(() => setAviso('Datos actualizados.')).catch(() => setAviso('No se pudo actualizar. Revisa la señal.')) }}
         className="flex h-[52px] items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-[#6B2370] bg-white font-bold text-[#6B2370]"><Icono n="reintentar" />Actualizar datos</button>
-      <button type="button" onClick={() => { guardarTecnico(null); router.push('/tecnico') }} className="h-11 text-sm font-semibold text-[#5E5463] underline">Cambiar de técnico</button>
+      <button type="button" onClick={() => {
+        if (esperan && !confirm('Hay registros sin enviar. Quedan guardados y salen cuando su técnico vuelva a entrar. ¿Cerrar sesión?')) return
+        salir().then(() => router.push('/tecnico'))
+      }} className="h-11 text-sm font-semibold text-[#5E5463] underline">Cerrar sesión</button>
     </Pantalla>
   )
 }

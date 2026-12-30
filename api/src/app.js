@@ -6,7 +6,7 @@ import { rutasPanel } from './panel.js'
 
 const INCIDENTES = { uso: 'Se usó', averia: 'Está averiado', falta: 'No está en su sitio', otro: 'Otro incidente' }
 
-export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alRegistrarRuta, sesion }) {
+export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alRegistrarRuta, sesion, organizacionCampo }) {
   const app = Fastify({ logger: false, bodyLimit: 1024 * 1024 })
 
   if (alRegistrarRuta) app.addHook('onRoute', alRegistrarRuta)
@@ -64,7 +64,7 @@ export async function crearApp({ pool, origenes = [], maximoPorMinuto = 300, alR
     return { ok: true }
   })
 
-  rutasPanel(app, { pool, sesion, origenes })
+  rutasPanel(app, { pool, sesion, origenes, organizacionCampo })
 
   return app
 }

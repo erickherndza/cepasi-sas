@@ -1,18 +1,18 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { descargar, guardarTecnico, leerTecnico, tecnicos, type Tecnico } from '@/componentes/campo/almacen'
+import { descargar, entrar, enviar, guardarTecnico, leerTecnico } from '@/componentes/campo/almacen'
 import { Icono } from '@/componentes/campo/ui'
+
+const CAMPO = 'h-[58px] rounded-[14px] border-[1.5px] border-[#CFC3D2] bg-white px-4 text-lg font-semibold text-[#1D1420]'
 
 export default function Ingreso() {
   const router = useRouter()
-  const [lista, setLista] = useState<Tecnico[]>()
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
 
   useEffect(() => {
-    if (leerTecnico()) return router.replace('/tecnico/inicio')
-    tecnicos().then(setLista).catch(() => setError('Para entrar por primera vez hace falta señal.'))
+    if (leerTecnico()) router.replace('/tecnico/inicio')
   }, [router])
 
   return (
@@ -25,13 +25,18 @@ export default function Ingreso() {
       <form className="relative mx-4 -mt-8 flex flex-col gap-4 rounded-3xl border border-[#E4DCE6] bg-white px-5 py-6"
         onSubmit={async (e) => {
           e.preventDefault()
-          const elegido = lista?.find((t) => t.id === new FormData(e.currentTarget).get('tecnico'))
-          if (!elegido) return
+          const datos = new FormData(e.currentTarget)
           setOcupado(true)
           setError('')
           try {
-            guardarTecnico(elegido)
+            await entrar(String(datos.get('ficha')).trim(), String(datos.get('pin')))
+          } catch (fallo) {
+            setError(fallo instanceof TypeError || !navigator.onLine ? 'Para entrar hace falta señal.' : (fallo as Error).message)
+            return setOcupado(false)
+          }
+          try {
             await descargar()
+            enviar().catch(() => {})
             router.push('/tecnico/inicio')
           } catch {
             guardarTecnico(null)
@@ -40,13 +45,14 @@ export default function Ingreso() {
           }
         }}>
         <h2 className="text-xl font-bold">Entrar</h2>
-        <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#5E5463]">Técnico
-          <select name="tecnico" required className="h-[58px] rounded-[14px] border-[1.5px] border-[#CFC3D2] bg-white px-4 text-lg font-semibold text-[#1D1420]">
-            {lista?.map((t) => <option key={t.id} value={t.id}>{t.ficha} · {t.nombre}</option>)}
-          </select>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#5E5463]">Ficha
+          <input name="ficha" required maxLength={20} autoCapitalize="characters" autoComplete="username" placeholder="T-001" className={CAMPO} />
+        </label>
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-[#5E5463]">PIN de 6 cifras
+          <input name="pin" type="password" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="current-password" className={CAMPO} />
         </label>
         {error && <p role="alert" className="text-sm font-bold text-[#B42318]">{error}</p>}
-        <button disabled={ocupado || !lista?.length} className="h-[60px] rounded-2xl bg-[#6B2370] text-lg font-bold text-white disabled:opacity-60">{ocupado ? 'Descargando equipos…' : 'Entrar'}</button>
+        <button disabled={ocupado} className="h-[60px] rounded-2xl bg-[#6B2370] text-lg font-bold text-white disabled:opacity-60">{ocupado ? 'Entrando…' : 'Entrar'}</button>
         <p className="flex gap-2.5 text-[13px] leading-snug text-[#5E5463]"><Icono n="sinSenal" t={18} />
           <span>Al entrar se descargan los equipos y después funciona sin señal. Lo que registres se envía solo cuando vuelva la conexión.</span></p>
       </form>

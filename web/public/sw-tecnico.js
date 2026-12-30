@@ -1,5 +1,5 @@
 // Sin señal: guarda las páginas de la app del técnico y sus archivos. Los datos no pasan por aquí (van a IndexedDB).
-const CACHE = 'cepasi-campo-v1'
+const CACHE = 'cepasi-campo-v2'
 const PAGINAS = ['', '/inicio', '/escanear', '/equipo', '/inspeccion', '/falla', '/plano', '/alertas', '/envios'].map((p) => `/tecnico${p}`)
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {

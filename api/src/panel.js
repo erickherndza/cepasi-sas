@@ -1,6 +1,7 @@
 // Consultas del panel de oficina. Todas exigen sesión y corren dentro de su organización.
 import { randomInt } from 'node:crypto'
 import { conOrganizacion } from './bd.js'
+import { rutasCampo, sesionDeCampo } from './campo.js'
 import { rutasClientes } from './clientes.js'
 import { rutasEquipos } from './equipos.js'
 import { prestamoDe, rutasReemplazo } from './reemplazo.js'
@@ -106,17 +107,22 @@ const EVENTOS = `SELECT v.id, v.tipo, v.ocurrido_en, v.nota, v.datos, q.id AS eq
   JOIN usuario u ON u.id = v.usuario_id
   LEFT JOIN planta p ON p.id = v.planta_id`
 
-export function rutasPanel(app, { pool, sesion, origenes = [] }) {
+export function rutasPanel(app, { pool, sesion, origenes = [], organizacionCampo }) {
   const exigirSesion = async (peticion, respuesta) => {
-    peticion.sesion = await sesion?.(peticion)
+    // Con la cabecera del técnico manda esa sesión, aunque no valga: nunca cae a la de oficina.
+    const token = peticion.headers['x-campo']
+    peticion.sesion = token === undefined ? await sesion?.(peticion) : await sesionDeCampo(pool, token)
     if (!peticion.sesion) return respuesta.code(401).send({ error: 'Inicie sesión' })
+    if (peticion.sesion.usuarioId && !peticion.routeOptions.config.campo) return respuesta.code(403).send({ error: 'No permitido desde la app del técnico' })
     // Una escritura enviada por otra página web se rechaza aunque traiga sesión.
     const { origin } = peticion.headers
     if (peticion.method === 'POST' && origin && !origenes.includes(origin)) {
       return respuesta.code(403).send({ error: 'Origen no permitido' })
     }
   }
-  const ruta = (url, consultar) => app.get(url, { onRequest: exigirSesion }, (peticion, respuesta) =>
+  // Lo que además puede pedir la app del técnico.
+  const CAMPO = { campo: true }
+  const ruta = (url, consultar, config = {}) => app.get(url, { onRequest: exigirSesion, config }, (peticion, respuesta) =>
     conOrganizacion(pool, peticion.sesion.organizacionId, (c) =>
       consultar(async (sql, valores) => (await c.query(sql, valores)).rows, peticion, respuesta)))
 
@@ -127,7 +133,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     tecnicos: await filas(`SELECT u.nombre, max(v.recibido_en) AS ultimo_envio FROM usuario u
       LEFT JOIN evento v ON v.usuario_id = u.id
       WHERE u.rol = 'tecnico' AND u.activo GROUP BY u.id ORDER BY u.nombre`),
-  }))
+  }), CAMPO)
 
   ruta('/panel/clientes', (filas) => filas(`${CLIENTES} GROUP BY e.id ORDER BY e.nombre LIMIT 500`))
 
@@ -154,6 +160,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
   // Inspección, uso, recarga y mantenimiento. El id lo crea quien envía.
   app.post('/panel/equipos/:id/eventos', {
     onRequest: exigirSesion,
+    config: CAMPO,
     schema: { body: { type: 'object', additionalProperties: false, required: ['id', 'tipo', 'ocurrido_en', 'usuario_id'],
       properties: {
         id: { type: 'string', format: 'uuid' }, tipo: { enum: Object.keys(PERMITIDOS) },
@@ -169,6 +176,9 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     const { id: equipo } = peticion.params
     const e = peticion.body
     const rechazar = (codigo, error) => respuesta.code(codigo).send({ error })
+    // El técnico solo firma lo suyo y solo lo que se hace en campo.
+    const { usuarioId } = peticion.sesion
+    if (usuarioId && (e.usuario_id !== usuarioId || !['inspeccion', 'falla', 'uso'].includes(e.tipo))) return rechazar(403, 'No permitido desde la app del técnico')
     if (!UUID.test(equipo)) return rechazar(404, 'Equipo no encontrado')
     if (Date.parse(e.ocurrido_en) > Date.now() + 5 * 60_000) return rechazar(400, 'La fecha no puede ser futura')
     if (e.tipo === 'falla' && !e.nota?.trim()) return rechazar(400, 'Describa la falla')
@@ -206,7 +216,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     return { ok: true }
   })
 
-  ruta('/panel/equipos', (filas) => filas(`${EQUIPOS} ORDER BY q.numero LIMIT 2000`))
+  ruta('/panel/equipos', (filas) => filas(`${EQUIPOS} ORDER BY q.numero LIMIT 2000`), CAMPO)
 
   // Para que un técnico con sesión abra el equipo desde la ficha del QR.
   ruta('/panel/codigo/:codigo', async (filas, peticion, respuesta) => {
@@ -215,10 +225,12 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
       FROM tarjeta_qr t WHERE t.codigo = $1 AND t.activa`,
       [peticion.params.codigo.toUpperCase()])
     return tarjeta ?? respuesta.code(404).send({ error: 'Código no encontrado' })
-  })
+  }, CAMPO)
 
-  // Para que la app del técnico sepa quién puede firmar un registro.
-  ruta('/panel/tecnicos', (filas) => filas("SELECT id, ficha, nombre FROM usuario WHERE activo AND rol = 'tecnico' ORDER BY nombre"))
+  ruta('/panel/tecnicos', (filas) => filas(`SELECT id, ficha, nombre, pin_hash IS NOT NULL AS con_pin,
+    coalesce(pin_bloqueado_hasta > now(), false) AS bloqueado FROM usuario WHERE activo AND rol = 'tecnico' ORDER BY ficha`))
+
+  rutasCampo(app, { pool, exigirSesion, organizacionCampo })
 
   rutasReemplazo(app, { pool, exigirSesion })
   rutasClientes(app, { pool, exigirSesion })
@@ -236,7 +248,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
       reportes: await filas(`SELECT id, origen, mensaje, contacto, estado, creado_en, ocurrido_en FROM reporte
         WHERE equipo_id = $1 ORDER BY creado_en DESC LIMIT 200`, [id]),
     }
-  })
+  }, CAMPO)
 
   ruta('/panel/avisos', async (filas) => {
     const [reglas = REGLAS_INICIALES] = await filas('SELECT eventos, correos_cepasi, al_enlace FROM regla_aviso')
@@ -264,7 +276,7 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
       (SELECT count(*)::int FROM equipo q WHERE q.planta_id = p.id) AS equipos,
       coalesce((SELECT json_agg(json_build_object('id', l.id, 'nombre', l.nombre, 'ruta', l.ruta) ORDER BY l.nombre)
         FROM plano l WHERE l.planta_id = p.id), '[]') AS planos
-    FROM planta p JOIN empresa e ON e.id = p.empresa_id ORDER BY e.nombre, p.nombre LIMIT 500`))
+    FROM planta p JOIN empresa e ON e.id = p.empresa_id ORDER BY e.nombre, p.nombre LIMIT 500`), CAMPO)
 
   ruta('/panel/sedes/:id/equipos', async (filas, peticion, respuesta) => {
     const { id } = peticion.params

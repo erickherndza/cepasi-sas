@@ -15,7 +15,7 @@ export type Equipo = {
 export type Sede = { id: string; nombre: string; empresa: string; planos: { id: string; nombre: string; ruta: string }[] }
 export type Alerta = { id: string; tipo: string; urgente: boolean; vence: string | null; numero: string | null; equipo_id: string | null; planta: string | null; mensaje: string | null }
 export type Viaje = { descargado: string; equipos: Equipo[]; sedes: Sede[]; alertas: Alerta[] }
-export type Tecnico = { id: string; ficha: string; nombre: string }
+export type Tecnico = { id: string; ficha: string; nombre: string; token: string }
 export type Evento = { id: string; tipo: 'inspeccion' | 'falla' | 'uso'; ocurrido_en: string; usuario_id: string; nota?: string; datos?: { motivo: string; efectivo: string; desperfecto: boolean } }
 export type Registro = { id: string; equipoId: string; numero: string; evento: Evento; estado: 'pendiente' | 'enviado' | 'rechazado'; error?: string }
 
@@ -42,10 +42,15 @@ const leerViaje = () => hacer<Viaje | undefined>('datos', 'readonly', (s) => s.g
 const leerCola = () => hacer<Registro[]>('cola', 'readonly', (s) => s.getAll())
 
 async function pedir(ruta: string, cuerpo?: unknown) {
-  return fetch(`${API}${ruta}`, {
+  const token = leerTecnico()?.token
+  const r = await fetch(`${API}${ruta}`, {
     cache: 'no-store', signal: AbortSignal.timeout(15000),
-    ...(cuerpo !== undefined && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(cuerpo) }),
+    headers: { ...(token && { 'x-campo': token }), ...(cuerpo !== undefined && { 'content-type': 'application/json' }) },
+    ...(cuerpo !== undefined && { method: 'POST', body: JSON.stringify(cuerpo) }),
   })
+  // Sesión vencida o PIN nuevo: se vuelve a pedir la entrada. Lo que falta por enviar no se toca.
+  if (r.status === 401 && token && leerTecnico()?.token === token) { guardarTecnico(null); avisar() }
+  return r
 }
 async function traer<T>(ruta: string): Promise<T> {
   const r = await pedir(ruta)
@@ -53,7 +58,17 @@ async function traer<T>(ruta: string): Promise<T> {
   return r.json()
 }
 
-export const tecnicos = () => traer<Tecnico[]>('/panel/tecnicos')
+export async function entrar(ficha: string, pin: string) {
+  const r = await fetch(`${API}/campo/entrar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ficha, pin }), signal: AbortSignal.timeout(15000) })
+  const cuerpo = await r.json().catch(() => null)
+  if (!r.ok) throw new Error(cuerpo?.error ?? `El servidor respondió ${r.status}.`)
+  guardarTecnico({ ...cuerpo.tecnico, token: cuerpo.token })
+}
+/** Cierra la sesión en el teléfono y, si hay señal, también en el servidor. */
+export async function salir() {
+  await pedir('/campo/salir', {}).catch(() => {})
+  guardarTecnico(null)
+}
 export const codigoEnServidor = async (codigo: string) => {
   const r = await pedir(`/panel/codigo/${codigo}`)
   return r.ok ? ((await r.json()).equipo_id as string) : null
@@ -84,7 +99,9 @@ let enviando: Promise<void> | undefined
 /** Envía la cola en orden. Un reenvío usa el mismo id, así que no duplica. */
 export function enviar() {
   return (enviando ??= (async () => {
-    const cola = (await leerCola()).filter((r) => r.estado !== 'enviado').sort((a, b) => a.evento.ocurrido_en.localeCompare(b.evento.ocurrido_en))
+    const yo = leerTecnico()?.id
+    // Cada técnico envía lo suyo; lo de otro espera a que vuelva a entrar.
+    const cola = (await leerCola()).filter((r) => r.estado !== 'enviado' && r.evento.usuario_id === yo).sort((a, b) => a.evento.ocurrido_en.localeCompare(b.evento.ocurrido_en))
     let salio = false
     for (const r of cola.filter((x) => x.estado === 'pendiente')) {
       let respuesta: Response
@@ -113,7 +130,12 @@ export async function registrar(equipo: Equipo, evento: Omit<Evento, 'id' | 'ocu
 
 export const descartar = async (id: string) => { await hacer('cola', 'readwrite', (s) => s.delete(id)); avisar() }
 
-export const leerTecnico = (): Tecnico | null => { try { return JSON.parse(localStorage.getItem('cepasi-tecnico') ?? 'null') } catch { return null } }
+export const leerTecnico = (): Tecnico | null => {
+  try {
+    const t = JSON.parse(localStorage.getItem('cepasi-tecnico') ?? 'null')
+    return t?.token ? t : null
+  } catch { return null }
+}
 export const guardarTecnico = (t: Tecnico | null) => {
   if (t) localStorage.setItem('cepasi-tecnico', JSON.stringify(t))
   else localStorage.removeItem('cepasi-tecnico')

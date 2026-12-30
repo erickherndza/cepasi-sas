@@ -10,7 +10,7 @@ const archivos = async () => Promise.all((await readdir(fuente, { recursive: tru
   .filter((a) => a.endsWith('.js')).map(async (a) => [a, await readFile(new URL(a, fuente), 'utf8')]))
 
 // Toda ruta nueva sin sesión tiene que anotarse aquí a propósito.
-const PUBLICAS = ['/salud', '/ficha/:codigo', '/ficha/:codigo/reporte', '/integracion/clientes']
+const PUBLICAS = ['/salud', '/ficha/:codigo', '/ficha/:codigo/reporte', '/integracion/clientes', '/campo/entrar']
 
 test('toda ruta está en la lista de públicas o responde 401 sin sesión', async () => {
   const rutas = []

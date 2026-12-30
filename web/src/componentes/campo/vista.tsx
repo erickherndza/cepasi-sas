@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useEffect } from 'react'
-import { useCampo, type Equipo, type Registro, type Tecnico, type Viaje } from './almacen'
+import { guardarTecnico, useCampo, type Equipo, type Registro, type Tecnico, type Viaje } from './almacen'
 import { estadoDe } from './formato'
 import { Cuadro, Etiqueta, Icono, Pantalla, Tarjeta } from './ui'
 
@@ -15,7 +15,7 @@ export function ConViaje({ children }: { children: (c: Campo) => React.ReactNode
   const falta = campo && (!campo.tecnico || !campo.viaje)
   useEffect(() => {
     if (!falta) return
-    localStorage.removeItem('cepasi-tecnico')
+    guardarTecnico(null)
     router.replace('/tecnico')
   }, [falta, router])
   if (!campo?.viaje || !campo.tecnico) return <p role="status" className="p-6 text-center">Cargando…</p>

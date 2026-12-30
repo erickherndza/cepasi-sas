@@ -471,3 +471,63 @@ test('alta de extintores: revisa sin escribir, instala con fechas, no repite nú
   assert.equal((await alta([{ ...base, numero: '50' }], false)).json()[0].estado, 'repetido')
   assert.equal((await alta([base], false, A.usuario)).statusCode, 400)
 })
+
+test('el técnico entra con ficha y PIN: bloqueo, permisos, firma propia y sin cruzar organizaciones', { skip: omitir }, async () => {
+  const o = await crearOrganizacion()
+  const otro = randomUUID()
+  await sql(o, "INSERT INTO usuario (id, organizacion_id, ficha, nombre, rol) VALUES ($1,$2,'T2','Otra','tecnico')", [otro, o.org])
+  const equipoId = await crearEquipo(o, 'EXT-00700')
+  await registrar(o, equipoId, 'instalacion', '2026-01-10T12:00:00-04:00')
+  let oficina = true
+  const app = await crearApp({ pool, organizacionCampo: o.org, sesion: async () => (oficina ? { organizacionId: o.org } : null) })
+  const darPin = async (id) => app.inject({ method: 'POST', url: `/panel/tecnicos/${id}/pin` })
+  const { pin } = (await darPin(o.usuario)).json()
+  assert.match(pin, /^[0-9]{6}$/)
+  assert.equal((await darPin(A.usuario)).statusCode, 404)
+  const [{ pin_hash: guardado }] = await sql(o, 'SELECT pin_hash FROM usuario WHERE id = $1', [o.usuario])
+  assert.ok(!guardado.includes(pin))
+  oficina = false
+
+  const entrar = (ficha, clave) => app.inject({ method: 'POST', url: '/campo/entrar', payload: { ficha, pin: clave } })
+  const malo = pin === '000000' ? '000001' : '000000'
+  assert.equal((await entrar('T9', pin)).statusCode, 401)
+  assert.equal((await entrar('T2', pin)).statusCode, 401)
+  const bien = await entrar('t1', pin)
+  assert.equal(bien.statusCode, 200)
+  const { token } = bien.json()
+  const con = (method, url, payload, t = token) => app.inject({ method, url, payload, headers: { 'x-campo': t } })
+
+  assert.equal((await con('GET', '/panel/equipos')).statusCode, 200)
+  assert.equal((await con('GET', `/panel/equipos/${equipoId}`)).statusCode, 200)
+  assert.equal((await con('GET', '/panel/clientes')).statusCode, 403)
+  assert.equal((await con('POST', `/panel/tecnicos/${o.usuario}/pin`)).statusCode, 403)
+  const evento = (usuario, tipo = 'inspeccion') => ({ id: randomUUID(), tipo, ocurrido_en: new Date().toISOString(), usuario_id: usuario })
+  const url = `/panel/equipos/${equipoId}/eventos`
+  assert.equal((await con('POST', url, evento(otro))).statusCode, 403)
+  assert.equal((await con('POST', url, evento(o.usuario, 'mantenimiento'))).statusCode, 403)
+  const repetido = evento(o.usuario)
+  assert.equal((await con('POST', url, repetido)).statusCode, 200)
+  assert.equal((await con('POST', url, repetido)).statusCode, 200)
+  assert.equal((await sql(o, 'SELECT count(*)::int AS n FROM evento WHERE id = $1', [repetido.id]))[0].n, 1)
+
+  // Una sesión que no vale no cae a la de oficina.
+  oficina = true
+  assert.equal((await con('GET', '/panel/equipos', undefined, 'campo_falsa')).statusCode, 401)
+  oficina = false
+
+  assert.equal((await con('POST', '/campo/salir')).statusCode, 200)
+  assert.equal((await con('GET', '/panel/equipos')).statusCode, 401)
+
+  // Un PIN nuevo cierra las sesiones abiertas.
+  const otra = (await entrar('T1', pin)).json().token
+  oficina = true
+  const nuevo = (await darPin(o.usuario)).json().pin
+  oficina = false
+  assert.equal((await con('GET', '/panel/equipos', undefined, otra)).statusCode, 401)
+
+  const mal = nuevo === '000000' ? '000001' : '000000'
+  for (let i = 0; i < 5; i++) assert.equal((await entrar('T1', mal)).statusCode, 401)
+  assert.equal((await entrar('T1', nuevo)).statusCode, 401, 'bloqueado aunque el PIN sea correcto')
+  await sql(o, "UPDATE usuario SET pin_bloqueado_hasta = now() - interval '1 second' WHERE id = $1", [o.usuario])
+  assert.equal((await entrar('T1', nuevo)).statusCode, 200)
+})
