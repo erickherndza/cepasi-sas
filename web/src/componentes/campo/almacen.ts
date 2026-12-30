@@ -49,7 +49,9 @@ async function pedir(ruta: string, cuerpo?: unknown) {
     ...(cuerpo !== undefined && { method: 'POST', body: JSON.stringify(cuerpo) }),
   })
   // Sesión vencida o PIN nuevo: se vuelve a pedir la entrada. Lo que falta por enviar no se toca.
-  if (r.status === 401 && token && leerTecnico()?.token === token) { guardarTecnico(null); avisar() }
+  // Un 401 que no viene de la API (la puerta de la demostración, una red con portal) no cierra nada.
+  const deLaApi = r.headers.get('content-type')?.includes('json')
+  if (r.status === 401 && deLaApi && token && leerTecnico()?.token === token) { guardarTecnico(null); avisar() }
   return r
 }
 async function traer<T>(ruta: string): Promise<T> {
