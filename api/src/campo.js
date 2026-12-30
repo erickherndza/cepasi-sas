@@ -6,6 +6,17 @@ import { conOrganizacion } from './bd.js'
 const derivar = promisify(scrypt)
 const huella = (texto) => createHash('sha256').update(texto).digest('hex')
 const INTENTOS = 5
+const texto = (maxLength) => ({ type: 'string', maxLength })
+const NUEVO = {
+  type: 'object', additionalProperties: false, required: ['ficha', 'nombre', 'pin'],
+  properties: {
+    ficha: { type: 'string', pattern: '^[A-Za-z0-9-]{1,20}$' }, nombre: { type: 'string', pattern: '\\S', maxLength: 200 },
+    pin: { type: 'string', pattern: '^[0-9]{4}$' }, activo: { type: 'boolean' }, celular: { enum: ['cepasi', 'propio'] },
+    cedula: texto(30), correo: texto(254), telefono: texto(40), imei: texto(40), base: texto(100), licencia: texto(100), vehiculo: texto(100),
+    zonas: { type: 'array', maxItems: 10, items: texto(60) },
+    foto: { type: 'string', maxLength: 200000, pattern: '^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$' },
+  },
+}
 const MAL = 'Ficha o PIN incorrectos. Tras 5 intentos fallidos se bloquea 15 minutos.'
 
 export async function cifrarPin(pin) {
@@ -75,6 +86,21 @@ export function rutasCampo(app, { pool, exigirSesion, organizacionCampo }) {
     const { organizacionId, huella: h } = peticion.sesion
     if (h) await conOrganizacion(pool, organizacionId, (c) => c.query('UPDATE sesion_campo SET revocada_en = now() WHERE huella = $1', [h]))
     return { ok: true }
+  })
+
+  // Alta desde la oficina. El PIN lo elige quien registra y solo se guarda su huella.
+  app.post('/panel/tecnicos', { onRequest: exigirSesion, schema: { body: NUEVO } }, async (peticion, respuesta) => {
+    const t = peticion.body
+    const limpio = (v) => v?.trim() || null
+    const hash = await cifrarPin(t.pin)
+    const id = await conOrganizacion(pool, peticion.sesion.organizacionId, async (c) => (await c.query(
+      `INSERT INTO usuario (organizacion_id, ficha, nombre, rol, activo, pin_hash, cedula, correo, telefono, celular, imei, base, licencia, vehiculo, zonas, foto)
+       VALUES (org_actual(), upper($1), $2, 'tecnico', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       ON CONFLICT (organizacion_id, ficha) DO NOTHING RETURNING id`,
+      [t.ficha, t.nombre.trim(), t.activo ?? true, hash, limpio(t.cedula), limpio(t.correo), limpio(t.telefono), t.celular ?? null,
+        limpio(t.imei), limpio(t.base), limpio(t.licencia), limpio(t.vehiculo), (t.zonas ?? []).map(limpio).filter(Boolean), t.foto ?? null])).rows[0]?.id)
+    if (!id) return respuesta.code(409).send({ error: 'Ya hay un técnico con esa ficha' })
+    return { id }
   })
 
   // La oficina genera el PIN y se muestra una sola vez. Cierra las sesiones que hubiera.

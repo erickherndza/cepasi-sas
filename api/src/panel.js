@@ -227,8 +227,8 @@ export function rutasPanel(app, { pool, sesion, origenes = [], organizacionCampo
     return tarjeta ?? respuesta.code(404).send({ error: 'Código no encontrado' })
   }, CAMPO)
 
-  ruta('/panel/tecnicos', (filas) => filas(`SELECT id, ficha, nombre, pin_hash IS NOT NULL AS con_pin,
-    coalesce(pin_bloqueado_hasta > now(), false) AS bloqueado FROM usuario WHERE activo AND rol = 'tecnico' ORDER BY ficha`))
+  ruta('/panel/tecnicos', (filas) => filas(`SELECT id, ficha, nombre, foto, activo, pin_hash IS NOT NULL AS con_pin,
+    coalesce(pin_bloqueado_hasta > now(), false) AS bloqueado FROM usuario WHERE rol = 'tecnico' ORDER BY ficha`))
 
   rutasCampo(app, { pool, exigirSesion, organizacionCampo })
 
