@@ -20,7 +20,24 @@ export function esLibre(metodo, url) {
   return !ruta.includes('..') && LIBRES.some(([m, patron]) => (m === metodo || (m === 'GET' && metodo === 'HEAD')) && patron.test(ruta))
 }
 
-export function crearPuerta({ clave, usuario = 'cepasi', interno = { api: ['api', 8080], web: ['web_publico', 3000] } }) {
+// La web de Cepasi se publica en GitHub Pages; aquí se muestra bajo /web sin copiarla.
+const SITIO = 'https://erickherndza.github.io/cepasi/'
+
+/** A GitHub no se le pasa ninguna cabecera de la petición: ahí iría la contraseña. */
+async function mostrarSitio(peticion, respuesta, sitio) {
+  const [ruta, consulta] = peticion.url.split('?')
+  if (ruta === '/web') return respuesta.writeHead(301, { location: '/web/' }).end()
+  if (!['GET', 'HEAD'].includes(peticion.method)) return respuesta.writeHead(405).end()
+  const destino = new URL(`./${ruta.slice('/web/'.length)}`, sitio)
+  if (!destino.href.startsWith(sitio)) return respuesta.writeHead(404).end()
+  if (consulta) destino.search = consulta
+  const r = await fetch(destino, { method: peticion.method, redirect: 'error', signal: AbortSignal.timeout(15_000) }).catch(() => null)
+  if (!r) return respuesta.writeHead(502).end()
+  respuesta.writeHead(r.status, { 'content-type': r.headers.get('content-type') ?? 'application/octet-stream', 'x-robots-tag': 'noindex, nofollow' })
+  respuesta.end(Buffer.from(await r.arrayBuffer()))
+}
+
+export function crearPuerta({ clave, usuario = 'cepasi', sitio = SITIO, interno = { api: ['api', 8080], web: ['web_publico', 3000] } }) {
   if (!clave || clave.length < 10) throw new Error('Falta CLAVE_DEMO (10 caracteres o más)')
   const resumen = (t) => createHash('sha256').update(t).digest()
   const esperado = resumen(`Basic ${Buffer.from(`${usuario}:${clave}`).toString('base64')}`)
@@ -33,6 +50,7 @@ export function crearPuerta({ clave, usuario = 'cepasi', interno = { api: ['api'
       respuesta.writeHead(401, { ...(pagina && { 'www-authenticate': 'Basic realm="Cepasi", charset="UTF-8"' }), 'content-type': 'text/plain; charset=utf-8' })
       return setTimeout(() => respuesta.end('Se necesita usuario y contraseña.'), 500)
     }
+    if (/^\/web(\/|\?|$)/.test(peticion.url)) return mostrarSitio(peticion, respuesta, sitio)
     const api = peticion.url.startsWith('/api/')
     const cabeceras = { ...peticion.headers }
     delete cabeceras.authorization
