@@ -1,6 +1,7 @@
 'use client'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { equipoDeTarjeta } from '../../../componentes/campo/almacen'
 import { CLASES, Clases } from '../../../componentes/clases'
 import { AGENTES, Dato, DetalleExtintor, tipoDeEquipo } from '../../../componentes/detalle'
 import { Marco, type Menu } from '../../../componentes/marco'
@@ -167,6 +168,12 @@ export default function FichaPublica() {
   const [ficha, setFicha] = useState<Ficha>()
   const [error, setError] = useState('')
   const [cambios, setCambios] = useState(0)
+  const router = useRouter()
+
+  // El técnico que abre el enlace de la tarjeta pasa a su pantalla de trabajo. Si algo falla, se queda en la ficha.
+  useEffect(() => {
+    equipoDeTarjeta(codigo).then((id) => { if (id) router.replace(`/tecnico/equipo?id=${id}`) }).catch(() => {})
+  }, [codigo, router])
 
   useEffect(() => {
     fetch(`${process.env.NEXT_PUBLIC_API_URL}/ficha/${encodeURIComponent(codigo)}`, { signal: AbortSignal.timeout(15_000) })

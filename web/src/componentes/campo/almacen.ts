@@ -75,6 +75,16 @@ export const codigoEnServidor = async (codigo: string) => {
   const r = await pedir(`/panel/codigo/${codigo}`)
   return r.ok ? ((await r.json()).equipo_id as string) : null
 }
+/** El equipo de una tarjeta, solo si en este navegador hay un técnico con sesión. Primero en lo descargado. */
+export async function equipoDeTarjeta(codigo: string) {
+  if (!leerTecnico()) return null
+  const c = codigo.toUpperCase()
+  const enViaje = (await leerViaje())?.equipos.find((e) => e.codigo === c)?.id
+  if (enViaje) return enViaje
+  const id = await codigoEnServidor(c)
+  if (id) await descargar()
+  return id
+}
 export const historial = async (id: string) => (await traer<{ historial: { id: string; tipo: string; ocurrido_en: string; nota: string | null; tecnico: string; anulado: boolean }[] }>(`/panel/equipos/${id}`)).historial
 
 /** Aplica sobre el viaje lo que ya se registró y todavía no sale, para que la pantalla no mienta. */
