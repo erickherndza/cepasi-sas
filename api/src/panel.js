@@ -217,6 +217,9 @@ export function rutasPanel(app, { pool, sesion, origenes = [] }) {
     return tarjeta ?? respuesta.code(404).send({ error: 'Código no encontrado' })
   })
 
+  // Para que la app del técnico sepa quién puede firmar un registro.
+  ruta('/panel/tecnicos', (filas) => filas("SELECT id, ficha, nombre FROM usuario WHERE activo AND rol = 'tecnico' ORDER BY nombre"))
+
   rutasReemplazo(app, { pool, exigirSesion })
   rutasClientes(app, { pool, exigirSesion })
   rutasEquipos(app, { pool, exigirSesion })

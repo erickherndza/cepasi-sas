@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
-import { useState } from 'react'
-import { useCola } from './cola'
+import { useCampo } from './almacen'
+import { useEnLinea } from './red'
 
 const TRAZOS = {
   extintor: <><path d="M9 8h6v12a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z" /><path d="M12 8V5M12 5h4l2-2M10 5h2" /></>,
@@ -34,11 +34,14 @@ export function Icono({ n, t = 20, c = '' }: { n: NombreIcono; t?: number; c?: s
   )
 }
 
-export const SinSenal = () => (
-  <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FFE3A3] px-2.5 py-1.5 text-xs font-bold text-[#4A2E00]">
-    <Icono n="sinSenal" t={14} />Sin señal
-  </span>
-)
+export function Conexion() {
+  const enLinea = useEnLinea()
+  return (
+    <span role="status" className={`flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-bold ${enLinea ? 'bg-[#E3F4EA] text-[#17663A]' : 'bg-[#FFE3A3] text-[#4A2E00]'}`}>
+      {enLinea ? <><span className="size-2 rounded-full bg-[#17663A]" />En línea</> : <><Icono n="sinSenal" t={14} />Sin señal</>}
+    </span>
+  )
+}
 
 const COLORES = {
   morado: 'bg-[#F3E8F4] text-[#3B0F3F]', verde: 'bg-[#E3F4EA] text-[#17663A]',
@@ -58,19 +61,15 @@ export const Tarjeta = ({ children, className = '' }: { children: React.ReactNod
   <section className={`rounded-[18px] border border-[#E4DCE6] bg-white p-4 ${className}`}>{children}</section>
 )
 
-export const Pendiente = ({ children }: { children: React.ReactNode }) => (
-  <div className="rounded-[14px] border border-dashed border-[#C98A12] bg-[#FFF7E6] px-3.5 py-3 text-[13px] leading-snug text-[#4A2E00]">
-    <strong className="mb-0.5 block text-xs uppercase tracking-wide">Pendiente de Cepasi</strong>{children}
-  </div>
-)
-
 function Menu({ activo }: { activo: string }) {
-  const envios = useCola().length
+  const campo = useCampo()
+  const envios = campo?.cola.filter((r) => r.estado !== 'enviado').length
+  const alertas = campo?.viaje?.alertas.length
   const enlace = (id: string, href: string, n: NombreIcono, texto: string, numero?: number) => (
     <Link href={href} aria-current={activo === id ? 'page' : undefined}
       className={`relative flex min-h-[60px] flex-1 flex-col items-center justify-center gap-[3px] rounded-[14px] text-xs font-semibold ${activo === id ? 'bg-[#F3E8F4] text-[#3B0F3F]' : 'text-[#5E5463]'}`}>
       <Icono n={n} t={22} />{texto}
-      {!!numero && <span className="absolute left-1/2 top-1 ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B42318] px-1.5 text-[11px] font-bold text-white">{numero}</span>}
+      {!!numero && <span className="absolute left-1/2 top-1 ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#B42318] px-1.5 text-[11px] font-bold text-white">{numero > 99 ? '99+' : numero}</span>}
     </Link>
   )
   return (
@@ -80,7 +79,7 @@ function Menu({ activo }: { activo: string }) {
       <Link href="/tecnico/escanear" className="-mt-[26px] flex flex-1 flex-col items-center gap-[3px] text-xs font-bold text-[#3B0F3F]">
         <span className="flex size-[68px] items-center justify-center rounded-full border-[5px] border-[#F6F3F7] bg-[#6B2370] text-white"><Icono n="escanear" t={28} /></span>Escanear
       </Link>
-      {enlace('alertas', '/tecnico/alertas', 'alertas', 'Alertas', 4)}
+      {enlace('alertas', '/tecnico/alertas', 'alertas', 'Alertas', alertas)}
       {enlace('envios', '/tecnico/envios', 'envios', 'Envíos', envios)}
     </nav>
   )
@@ -97,7 +96,7 @@ export function Pantalla({ sobre, titulo, atras, menu, pie, children }: {
           <div className="text-[13px] font-medium text-[#E7D3E9]">{sobre}</div>
           <h1 className="truncate text-[19px] font-bold">{titulo}</h1>
         </div>
-        <SinSenal />
+        <Conexion />
       </header>
       <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 *:flex-none">{children}</main>
       {pie && <div className="flex flex-none flex-col gap-2 border-t border-[#E4DCE6] bg-white px-4 pt-3 pb-[max(1.125rem,env(safe-area-inset-bottom))]">{pie}</div>}
@@ -108,22 +107,3 @@ export function Pantalla({ sobre, titulo, atras, menu, pie, children }: {
 
 export const BOTON = 'flex h-[60px] items-center justify-center gap-2.5 rounded-2xl text-lg font-bold'
 
-/** Fotos de la demostración: se ven en pantalla pero no se guardan ni se suben. */
-export function Fotos({ texto, alCambiar }: { texto: string; alCambiar: (n: number) => void }) {
-  const [fotos, setFotos] = useState<string[]>([])
-  return (
-    <div className="flex flex-wrap gap-2.5">
-      {fotos.map((url, i) => <img key={url} src={url} alt={`Foto ${i + 1}`} className="size-24 rounded-[14px] object-cover" />)}
-      <label className="flex h-24 min-w-32 flex-1 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[14px] border-2 border-dashed border-[#CFC3D2] bg-white text-[15px] font-bold text-[#3B0F3F]">
-        <Icono n="camara" t={24} />{texto}
-        <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => {
-          const archivo = e.target.files?.[0]
-          if (!archivo) return
-          const nuevas = [...fotos, URL.createObjectURL(archivo)]
-          setFotos(nuevas)
-          alCambiar(nuevas.length)
-        }} />
-      </label>
-    </div>
-  )
-}
