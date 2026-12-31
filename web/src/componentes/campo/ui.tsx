@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
-import { useCampo } from './almacen'
+import { useRouter } from 'next/navigation'
+import { salir, useCampo } from './almacen'
 import { useEnLinea } from './red'
 
 const TRAZOS = {
@@ -15,6 +16,7 @@ const TRAZOS = {
   alertas: <><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2z" /><path d="M10 20a2 2 0 0 0 4 0" /></>,
   envios: <><path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18" /><path d="M12 12v8M9 15l3-3 3 3" /></>,
   cerrar: <path d="M6 6l12 12M18 6 6 18" />,
+  salir: <><path d="M10 4H5v16h5" /><path d="M15 8l4 4-4 4M19 12H9" /></>,
   listo: <path d="M5 12.5 10 17 19 7" />,
   teclado: <><rect x="2" y="6" width="20" height="12" rx="2" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" /></>,
   reloj: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
@@ -61,6 +63,20 @@ export const Tarjeta = ({ children, className = '' }: { children: React.ReactNod
   <section className={`rounded-[18px] border border-[#E4DCE6] bg-white p-4 ${className}`}>{children}</section>
 )
 
+/** Cierra la sesión del técnico. Lo que falta por enviar no se borra, y se avisa antes de salir. */
+function Salir() {
+  const router = useRouter()
+  const esperan = useCampo()?.cola.filter((r) => r.estado !== 'enviado').length
+  return (
+    <button type="button" onClick={() => {
+      if (!confirm(esperan ? 'Hay registros sin enviar. Quedan guardados y salen cuando su técnico vuelva a entrar. ¿Cerrar sesión?' : '¿Cerrar sesión?')) return
+      salir().then(() => router.push('/tecnico'))
+    }} aria-label="Cerrar sesión" className="-mr-1.5 flex min-h-12 min-w-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-bold">
+      <Icono n="salir" t={22} />Salir
+    </button>
+  )
+}
+
 function Menu({ activo }: { activo: string }) {
   const campo = useCampo()
   const envios = campo?.cola.filter((r) => r.estado !== 'enviado').length
@@ -97,6 +113,7 @@ export function Pantalla({ sobre, titulo, atras, menu, pie, children }: {
           <h1 className="truncate text-[19px] font-bold">{titulo}</h1>
         </div>
         <Conexion />
+        {menu && menu !== 'ficha' && <Salir />}
       </header>
       <main className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 *:flex-none">{children}</main>
       {pie && <div className="flex flex-none flex-col gap-2 border-t border-[#E4DCE6] bg-white px-4 pt-3 pb-[max(1.125rem,env(safe-area-inset-bottom))]">{pie}</div>}
